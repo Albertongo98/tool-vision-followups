@@ -86,6 +86,7 @@ async function renderPage (tools, state) {
   // sea un HTML plano server-rendered, no la misma SPA.
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="10">
 <title>tool-vision-followups &middot; Control</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1216'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='14' font-weight='bold' fill='%23d6a23e' text-anchor='middle'%3EVF%3C/text%3E%3C/svg%3E">
 <style>
   :root{
     --color-bg:#0e1216; --color-surface:#161b21; --color-border:#262d35;
