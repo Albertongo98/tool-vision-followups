@@ -6,6 +6,7 @@
 // automate_followups y sus 6 servicios) es idéntica a la nativa — lo único
 // que cambia es cómo entra y sale el evento.
 import 'dotenv/config';
+import http from 'http';
 import pool from './db/index.js';
 import { consume, publish } from './platformClient.js';
 import * as inspectProductQuality from './tools/inspect_product_quality.js';
@@ -18,6 +19,13 @@ const ALL_TOOLS = { inspect_product_quality: inspectProductQuality, automate_fol
 // en Railway cada servicio (un servicio por tool) fija su propio TOOL_IDS.
 const TOOLS = (process.env.TOOL_IDS ? process.env.TOOL_IDS.split(',') : Object.keys(ALL_TOOLS))
   .map((id) => ALL_TOOLS[id.trim()]);
+
+// Estado en memoria para /status — de solo lectura, se pierde si el proceso
+// se reinicia (no hace falta persistirlo, es un vistazo del momento, no auditoría).
+const state = {};
+for (const tool of TOOLS) {
+  state[tool.meta.id] = { lastPollAt: null, lastEventAt: null, lastError: null, eventsProcessed: 0, sinceSeq: null };
+}
 
 // GET /events y /events/subscriptions/:id devuelven la fila "plana" de la
 // tabla (module_id, asset_id, event_type...), no el sobre anidado que espera
@@ -46,6 +54,12 @@ function toEnvelope (row) {
   };
 }
 
+// AggregateError (ej. Postgres caído: ECONNREFUSED en varias direcciones a
+// la vez) trae `.message` vacío — el detalle real vive en `.errors`.
+function errorMessage (err) {
+  return err.message || err.errors?.map((e) => e.message).join('; ') || String(err);
+}
+
 async function getCursor (toolId) {
   const inserted = await pool.query(
     'INSERT INTO poll_cursors (tool_id) VALUES ($1) ON CONFLICT (tool_id) DO NOTHING RETURNING since_seq',
@@ -65,6 +79,9 @@ async function saveCursor (toolId, sinceSeq) {
 
 async function tick (tool) {
   const toolId = tool.meta.id;
+  const s = state[toolId];
+  s.lastPollAt = new Date().toISOString();
+
   const cursor = await getCursor(toolId);
   const page = await consume(toolId, cursor);
   if (!page || page.events.length === 0) return;
@@ -79,8 +96,11 @@ async function tick (tool) {
       // que falla aquí no se reintenta solo, queda logueado y se sigue con el resto.
       // Si esto se vuelve frecuente, mover a cursor-por-evento o dead-letter.
       console.error(`[${toolId}] error procesando ${event.event_id}:`, err.message);
+      s.lastError = { at: new Date().toISOString(), message: errorMessage(err), eventId: event.event_id };
       continue;
     }
+    s.eventsProcessed++;
+    s.lastEventAt = new Date().toISOString();
     if (!results) continue;
     for (const result of Array.isArray(results) ? results : [results]) {
       try {
@@ -88,18 +108,52 @@ async function tick (tool) {
         console.log(`[${toolId}] ${event.event.type} (seq ${event.seq}) -> ${result.event.type} · ${res.status} seq=${res.seq}`);
       } catch (err) {
         console.error(`[${toolId}] error publicando resultado de ${event.event_id}:`, err.message);
+        s.lastError = { at: new Date().toISOString(), message: errorMessage(err), eventId: event.event_id };
       }
     }
   }
 
-  if (page.next_seq != null) await saveCursor(toolId, page.next_seq);
+  if (page.next_seq != null) {
+    await saveCursor(toolId, page.next_seq);
+    s.sinceSeq = page.next_seq;
+  }
 }
 
 async function loop () {
   for (const tool of TOOLS) {
-    await tick(tool).catch((err) => console.error(`[poll] fallo en ${tool.meta.id}:`, err.message));
+    await tick(tool).catch((err) => {
+      console.error(`[poll] fallo en ${tool.meta.id}:`, err.message);
+      state[tool.meta.id].lastError = { at: new Date().toISOString(), message: errorMessage(err) };
+    });
   }
 }
+
+// Servidor de solo-estado (sin autenticación todavía — no expone nada
+// sensible, solo métricas operativas). Node puro, sin dependencias nuevas.
+// ponytail: /status es de lectura. "Modificar parámetros" (lo que pidió
+// Carlos) queda pendiente a propósito — falta saber si se refiere a
+// thresholds por template (ya viven en vision_templates.thresholds) o al
+// POLL_INTERVAL_MS del proceso, antes de exponer un endpoint que escribe.
+const PORT = process.env.PORT || 8080;
+http.createServer((req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  res.setHeader('Content-Type', 'application/json');
+  if (url.pathname === '/health') {
+    res.writeHead(200);
+    return res.end(JSON.stringify({ status: 'ok' }));
+  }
+  if (url.pathname === '/status') {
+    res.writeHead(200);
+    return res.end(JSON.stringify({
+      pollIntervalMs: POLL_INTERVAL_MS,
+      coreBaseUrl: process.env.CORE_BASE_URL,
+      toolIds: TOOLS.map((t) => t.meta.id),
+      tools: state
+    }, null, 2));
+  }
+  res.writeHead(404);
+  res.end(JSON.stringify({ error: 'not found' }));
+}).listen(PORT, () => console.log(`[poll] status en :${PORT} (/health, /status)`));
 
 console.log(`[poll] arrancando · intervalo ${POLL_INTERVAL_MS}ms · plataforma ${process.env.CORE_BASE_URL}`);
 loop();
