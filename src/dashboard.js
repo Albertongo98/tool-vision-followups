@@ -2,8 +2,11 @@
 // Pantalla de seguimiento (HTML) + edición de umbrales de visión, para que
 // alguien no técnico (Carlos) le dé seguimiento a la tool sin entrar a logs
 // ni a SQL. Mismo patrón que scripts/view.js: Node puro, sin framework ni
-// dependencias nuevas. Protegido con HTTP Basic Auth vía DASHBOARD_PASSWORD
-// (si no está configurada, queda abierto — ver advertencia en poll.js).
+// dependencias nuevas.
+// ponytail: sin autenticación, a propósito — se accede directo desde el
+// console del orquestador (botón "Abrir herramienta"). Cualquiera con la URL
+// puede editar los umbrales de producción; si eso deja de ser aceptable,
+// aquí es donde reintroducir HTTP Basic Auth (ya se hizo una vez, se quitó).
 import pool from './db/index.js';
 
 const THRESHOLD_FIELDS = [
@@ -17,20 +20,6 @@ const THRESHOLD_FIELDS = [
 
 function escapeHtml (s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-function isAuthorized (req) {
-  const expected = process.env.DASHBOARD_PASSWORD;
-  if (!expected) return true; // sin configurar: queda abierto (advertencia al arrancar, ver poll.js)
-  const [, encoded] = (req.headers.authorization || '').split(' ');
-  if (!encoded) return false;
-  const [, password] = Buffer.from(encoded, 'base64').toString('utf8').split(':');
-  return password === expected;
-}
-
-function requireAuth (res) {
-  res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="dashboard"', 'Content-Type': 'text/plain' });
-  res.end('Autenticación requerida');
 }
 
 function statusCardHtml (toolId, s) {
@@ -159,8 +148,6 @@ async function updateThresholds (req, templateId) {
 
 export async function handleDashboardRequest (req, res, { tools, state }) {
   const url = new URL(req.url, `http://${req.headers.host}`);
-
-  if (!isAuthorized(req)) return requireAuth(res);
 
   if (req.method === 'GET' && url.pathname === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });

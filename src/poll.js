@@ -130,11 +130,8 @@ async function loop () {
 }
 
 // Servidor HTTP: /health y /status (JSON, sin autenticar, no exponen nada
-// sensible) + "/" (dashboard HTML con umbrales editables, ver dashboard.js).
-// Node puro, sin framework nuevo.
-if (!process.env.DASHBOARD_PASSWORD) {
-  console.warn('[poll] DASHBOARD_PASSWORD no está configurada — "/" queda SIN contraseña, cualquiera con la URL puede cambiar umbrales.');
-}
+// sensible) + "/" (dashboard HTML sin autenticar, con umbrales editables —
+// ver dashboard.js). Node puro, sin framework nuevo.
 
 const PORT = process.env.PORT || 8080;
 http.createServer((req, res) => {
