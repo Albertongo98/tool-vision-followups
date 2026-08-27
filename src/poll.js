@@ -11,6 +11,7 @@ import pool from './db/index.js';
 import { consume, publish } from './platformClient.js';
 import * as inspectProductQuality from './tools/inspect_product_quality.js';
 import * as automateFollowups from './tools/automate_followups.js';
+import { handleDashboardRequest } from './dashboard.js';
 
 const POLL_INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS || 5000);
 const ALL_TOOLS = { inspect_product_quality: inspectProductQuality, automate_followups: automateFollowups };
@@ -128,21 +129,23 @@ async function loop () {
   }
 }
 
-// Servidor de solo-estado (sin autenticación todavía — no expone nada
-// sensible, solo métricas operativas). Node puro, sin dependencias nuevas.
-// ponytail: /status es de lectura. "Modificar parámetros" (lo que pidió
-// Carlos) queda pendiente a propósito — falta saber si se refiere a
-// thresholds por template (ya viven en vision_templates.thresholds) o al
-// POLL_INTERVAL_MS del proceso, antes de exponer un endpoint que escribe.
+// Servidor HTTP: /health y /status (JSON, sin autenticar, no exponen nada
+// sensible) + "/" (dashboard HTML con umbrales editables, ver dashboard.js).
+// Node puro, sin framework nuevo.
+if (!process.env.DASHBOARD_PASSWORD) {
+  console.warn('[poll] DASHBOARD_PASSWORD no está configurada — "/" queda SIN contraseña, cualquiera con la URL puede cambiar umbrales.');
+}
+
 const PORT = process.env.PORT || 8080;
 http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
-  res.setHeader('Content-Type', 'application/json');
   if (url.pathname === '/health') {
+    res.setHeader('Content-Type', 'application/json');
     res.writeHead(200);
     return res.end(JSON.stringify({ status: 'ok' }));
   }
   if (url.pathname === '/status') {
+    res.setHeader('Content-Type', 'application/json');
     res.writeHead(200);
     return res.end(JSON.stringify({
       pollIntervalMs: POLL_INTERVAL_MS,
@@ -151,9 +154,12 @@ http.createServer((req, res) => {
       tools: state
     }, null, 2));
   }
-  res.writeHead(404);
-  res.end(JSON.stringify({ error: 'not found' }));
-}).listen(PORT, () => console.log(`[poll] status en :${PORT} (/health, /status)`));
+  handleDashboardRequest(req, res, { tools: TOOLS, state }).catch((err) => {
+    console.error('[dashboard] error:', errorMessage(err));
+    res.writeHead(500, { 'Content-Type': 'text/plain' });
+    res.end('error interno');
+  });
+}).listen(PORT, () => console.log(`[poll] status en :${PORT} (/health, /status, / dashboard)`));
 
 console.log(`[poll] arrancando · intervalo ${POLL_INTERVAL_MS}ms · plataforma ${process.env.CORE_BASE_URL}`);
 loop();
