@@ -82,6 +82,7 @@ async function tick (tool) {
   const toolId = tool.meta.id;
   const s = state[toolId];
   s.lastPollAt = new Date().toISOString();
+  s.lastError = null; // se vuelve a poner solo si ESTA vuelta falla — si no, no se queda pegado un error viejo
 
   const cursor = await getCursor(toolId);
   const page = await consume(toolId, cursor);
