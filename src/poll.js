@@ -12,6 +12,7 @@ import { consume, publish } from './platformClient.js';
 import * as inspectProductQuality from './tools/inspect_product_quality.js';
 import * as automateFollowups from './tools/automate_followups.js';
 import { handleDashboardRequest } from './dashboard.js';
+import { handleFrameUpload } from './frameIngest.js';
 
 const POLL_INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS || 5000);
 const ALL_TOOLS = { inspect_product_quality: inspectProductQuality, automate_followups: automateFollowups };
@@ -151,6 +152,13 @@ http.createServer((req, res) => {
       toolIds: TOOLS.map((t) => t.meta.id),
       tools: state
     }, null, 2));
+  }
+  if (url.pathname === '/frames') {
+    return handleFrameUpload(req, res, url).catch((err) => {
+      console.error('[frameIngest] error:', errorMessage(err));
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: errorMessage(err) }));
+    });
   }
   handleDashboardRequest(req, res, { tools: TOOLS, state }).catch((err) => {
     console.error('[dashboard] error:', errorMessage(err));
