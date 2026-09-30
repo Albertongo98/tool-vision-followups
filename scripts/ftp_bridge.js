@@ -52,7 +52,13 @@ async function waitUntilStable (filePath, { intervalMs = 300, stableChecks = 2 }
 async function sendFrame (filePath) {
   const buffer = fs.readFileSync(filePath);
   const ext = path.extname(filePath).toLowerCase();
-  const contentType = ext === '.png' ? 'image/png' : ext === '.bmp' ? 'image/bmp' : 'image/jpeg';
+  const contentType = ext === '.png'
+    ? 'image/png'
+    : ext === '.bmp'
+      ? 'image/bmp'
+      : ext === '.tif' || ext === '.tiff'
+        ? 'image/tiff'
+        : 'image/jpeg';
 
   const res = await fetch(`${FRAMES_URL}?${PARAMS}`, {
     method: 'POST',

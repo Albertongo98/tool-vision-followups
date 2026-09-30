@@ -15,6 +15,7 @@ import { publish } from './platformClient.js';
 function extFromContentType (contentType) {
   if (contentType?.includes('png')) return 'png';
   if (contentType?.includes('bmp')) return 'bmp';
+  if (contentType?.includes('tiff')) return 'tif';
   return 'jpg';
 }
 
