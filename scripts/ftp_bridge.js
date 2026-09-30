@@ -1,9 +1,10 @@
 // scripts/ftp_bridge.js
-// Vigila la carpeta local donde FileZilla Server recibe las fotos de la
-// cámara, y cada archivo nuevo lo manda al endpoint /frames de
-// inspect_product_quality en Railway. Puente de PRUEBA — no toca el bus de
-// eventos de la plataforma, solo demuestra que la cadena cámara → FTP local
-// → Railway funciona.
+// Vigila la carpeta local donde cae cada foto (FTP o guardado local de
+// AutoVISION), y la manda al endpoint /frames de inspect_product_quality en
+// Railway, que publica un FRAME_CAPTURED real al bus de la plataforma.
+// Pensado para dejarse corriendo (Task Scheduler) — cada foto ya mandada se
+// mueve a una subcarpeta _sent, para no reprocesar todo si el proceso se
+// reinicia.
 //
 // Uso: node scripts/ftp_bridge.js "C:\ruta\a\la\carpeta\de\FileZilla"
 //
@@ -28,6 +29,8 @@ const PARAMS = new URLSearchParams({
 });
 
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff']);
+const SENT_DIR = path.join(WATCH_DIR, '_sent');
+fs.mkdirSync(SENT_DIR, { recursive: true });
 const seen = new Set();
 
 // Espera a que el tamaño del archivo deje de cambiar antes de leerlo — un
@@ -80,6 +83,9 @@ async function handleNewFile (filePath) {
   }
   try {
     await sendFrame(filePath);
+    // Se mueve a _sent tras mandarla — así un reinicio (ej. Task Scheduler
+    // reviviéndolo) no vuelve a mandar todo lo que ya se procesó antes.
+    fs.renameSync(filePath, path.join(SENT_DIR, path.basename(filePath)));
   } catch (err) {
     console.error(`[ftp_bridge] error mandando ${filePath}:`, err.message);
   }
