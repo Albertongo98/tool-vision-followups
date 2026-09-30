@@ -26,6 +26,13 @@ function escapeHtml (s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// pg regresa TIMESTAMPTZ como Date — sin esto, escapeHtml llama a su
+// .toString() por defecto ("Wed Sep 30 2026 03:50:06 GMT+0000 (Coordinated
+// Universal Time)"), largo y no siempre exacto a simple vista.
+function formatDate (d) {
+  return d instanceof Date ? d.toISOString() : String(d ?? '—');
+}
+
 function statusCardHtml (toolId, s) {
   const badge = s.lastError
     ? `<span class="badge danger">error</span>`
@@ -88,7 +95,7 @@ function frameCardHtml (f) {
       ${f.image_ref ? `<img class="thumb" src="/image?ref=${encodeURIComponent(f.image_ref)}" alt="frame">` : ''}
       <div>
         <p><span class="badge ${rl.cls}">${escapeHtml(rl.label)}</span> <span class="faint">${escapeHtml(combo)}</span></p>
-        <p class="faint">${escapeHtml(f.created_at)}${f.similarity_score != null ? ` · similitud ${f.similarity_score}` : ''}</p>
+        <p class="faint">${escapeHtml(formatDate(f.created_at))}${f.similarity_score != null ? ` · similitud ${f.similarity_score}` : ''}</p>
         ${promoteForm}
       </div>
     </div>`;
