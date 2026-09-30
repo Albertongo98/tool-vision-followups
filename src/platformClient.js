@@ -30,6 +30,24 @@ export async function consume (toolId, sinceSeq, limit = 50) {
   return request(`/events/subscriptions/${toolId}?since_seq=${sinceSeq}&limit=${limit}`);
 }
 
+// Publica un evento RAÍZ (sin causa previa, ej. FRAME_CAPTURED que se originó
+// aquí y no vino del bus) — a diferencia de publish(), no hereda
+// correlation_id/causation_id de nadie: él mismo es la raíz de su cadena.
+export async function publishRootEvent (event, moduleId, moduleVersion = '1.0.0') {
+  const eventId = randomUUID();
+  const payload = {
+    event_id: eventId,
+    timestamp: new Date().toISOString(),
+    platform_version: '2.0',
+    module: { id: moduleId, version: moduleVersion },
+    asset: event.asset,
+    event: event.event,
+    data: event.data,
+    correlation_id: eventId
+  };
+  return request('/events', { method: 'POST', body: JSON.stringify(payload) });
+}
+
 // Publica el resultado de un handler nativo (event/asset/data) como evento
 // real de la plataforma. Hereda correlation_id/causation_id del evento que lo
 // disparó — así la cadena causal queda igual de trazable que si el bus interno

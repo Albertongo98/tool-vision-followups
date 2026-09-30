@@ -154,7 +154,7 @@ http.createServer((req, res) => {
     }, null, 2));
   }
   if (url.pathname === '/frames') {
-    return handleFrameUpload(req, res, url, state).catch((err) => {
+    return handleFrameUpload(req, res, url).catch((err) => {
       console.error('[frameIngest] error:', errorMessage(err));
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: errorMessage(err) }));

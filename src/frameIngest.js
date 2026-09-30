@@ -1,16 +1,17 @@
 // src/frameIngest.js
-// Prueba real end-to-end: recibe una foto directo por HTTP (en vez de
-// esperarla vía FRAME_CAPTURED en el bus) y corre el mismo handler real de
-// inspect_product_quality. La primera foto que llega para una combinación
-// producto/operación/estación/línea se vuelve el template (auto-bootstrap);
-// las siguientes se comparan contra ella.
-// ponytail: sin auth, mismo criterio que el dashboard — esto es para probar
-// la conexión cámara→FTP→Railway, no para producción tal cual.
+// Puente cámara/FTP local → plataforma real.
+// /frames (uso normal): sube la foto a storage propio y publica un
+// FRAME_CAPTURED de verdad a la plataforma — el ciclo normal de poll.js lo
+// recoge en su próxima vuelta y corre el handler real, exactamente igual que
+// cualquier otro evento del bus. NO se salta el bus ni corre el handler
+// directo — así el estado del dashboard, el cursor y la trazabilidad quedan
+// consistentes con el resto del sistema.
+// /frames?asTemplate=true (deliberado, no automático): esta foto se vuelve
+// el template de referencia — nunca pasa solo porque "llegó primero".
 import { randomUUID } from 'crypto';
-import { createTemplate, activateTemplate, findActiveTemplate } from './services/visionTemplateService.js';
+import { createTemplate, activateTemplate } from './services/visionTemplateService.js';
 import { writeBuffer } from './services/storageRefService.js';
-import * as inspectProductQuality from './tools/inspect_product_quality.js';
-import { publish } from './platformClient.js';
+import { publishRootEvent } from './platformClient.js';
 
 function extFromContentType (contentType) {
   if (contentType?.includes('png')) return 'png';
@@ -25,7 +26,7 @@ async function readBody (req) {
   return Buffer.concat(chunks);
 }
 
-export async function handleFrameUpload (req, res, url, state) {
+export async function handleFrameUpload (req, res, url) {
   if (req.method !== 'POST') {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
     return res.end('not found');
@@ -36,6 +37,7 @@ export async function handleFrameUpload (req, res, url, state) {
   const stationId = url.searchParams.get('stationId') || 'FTP-TEST';
   const lineId = url.searchParams.get('lineId') || 'LINE-1';
   const frameId = url.searchParams.get('frameId') || `FRAME-${randomUUID()}`;
+  const asTemplate = url.searchParams.get('asTemplate') === 'true';
 
   const buffer = await readBody(req);
   if (buffer.length === 0) {
@@ -46,17 +48,16 @@ export async function handleFrameUpload (req, res, url, state) {
   const ext = extFromContentType(req.headers['content-type']);
   const combo = { productCode, operationId, stationId, lineId };
 
-  const existingTemplate = await findActiveTemplate(combo);
-  if (!existingTemplate) {
+  if (asTemplate) {
     const imageRef = `storage://vision/templates/ftp-${randomUUID()}.${ext}`;
     await writeBuffer(imageRef, buffer);
     const template = await createTemplate({ ...combo, imageRef });
     await activateTemplate(template.id);
     res.writeHead(201, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({
-      bootstrapped: true,
-      message: 'No había template activo para esta combinación — esta foto se volvió el template de referencia.',
+      message: 'Template registrado y activado a propósito (asTemplate=true).',
       templateId: template.id,
+      version: template.version,
       combo
     }, null, 2));
   }
@@ -65,33 +66,17 @@ export async function handleFrameUpload (req, res, url, state) {
   await writeBuffer(imageRef, buffer);
 
   const event = {
-    event_id: randomUUID(),
-    timestamp: new Date().toISOString(),
     event: { type: 'FRAME_CAPTURED', category: 'quality', severity: 'low' },
     asset: { asset_id: stationId, asset_type: 'inspection_station' },
     data: { ...combo, partId: `PART-${frameId}`, batchId: 'BATCH-FTP-TEST', frameId, imageRef }
   };
 
-  const s = state?.[inspectProductQuality.meta.id];
-  const result = await inspectProductQuality.handler(event);
-  if (s) {
-    s.eventsProcessed++;
-    s.lastEventAt = new Date().toISOString();
-  }
+  const published = await publishRootEvent(event, 'ftp_bridge', '1.0.0');
 
-  let published = null;
-  try {
-    published = await publish(result, event, inspectProductQuality.meta.id, inspectProductQuality.meta.version);
-  } catch (err) {
-    console.error('[frameIngest] error publicando a la plataforma:', err.message);
-    if (s) s.lastError = { at: new Date().toISOString(), message: err.message };
-  }
-
-  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.writeHead(202, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({
-    bootstrapped: false,
-    resultEvent: result.event.type,
-    data: result.data,
-    publishedToCore: published ? { status: published.status, seq: published.seq } : 'error al publicar, ver logs'
+    message: 'FRAME_CAPTURED publicado al bus real — se procesará en el próximo ciclo de poll (unos segundos).',
+    correlationId: published.correlation_id,
+    publishedToCore: { status: published.status, seq: published.seq }
   }, null, 2));
 }
