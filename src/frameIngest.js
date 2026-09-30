@@ -25,7 +25,7 @@ async function readBody (req) {
   return Buffer.concat(chunks);
 }
 
-export async function handleFrameUpload (req, res, url) {
+export async function handleFrameUpload (req, res, url, state) {
   if (req.method !== 'POST') {
     res.writeHead(404, { 'Content-Type': 'text/plain' });
     return res.end('not found');
@@ -72,12 +72,19 @@ export async function handleFrameUpload (req, res, url) {
     data: { ...combo, partId: `PART-${frameId}`, batchId: 'BATCH-FTP-TEST', frameId, imageRef }
   };
 
+  const s = state?.[inspectProductQuality.meta.id];
   const result = await inspectProductQuality.handler(event);
+  if (s) {
+    s.eventsProcessed++;
+    s.lastEventAt = new Date().toISOString();
+  }
+
   let published = null;
   try {
     published = await publish(result, event, inspectProductQuality.meta.id, inspectProductQuality.meta.version);
   } catch (err) {
     console.error('[frameIngest] error publicando a la plataforma:', err.message);
+    if (s) s.lastError = { at: new Date().toISOString(), message: err.message };
   }
 
   res.writeHead(200, { 'Content-Type': 'application/json' });
