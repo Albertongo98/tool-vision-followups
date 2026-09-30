@@ -7,15 +7,19 @@
 // console del orquestador (botón "Abrir herramienta"). Cualquiera con la URL
 // puede editar los umbrales de producción; si eso deja de ser aceptable,
 // aquí es donde reintroducir HTTP Basic Auth (ya se hizo una vez, se quitó).
+import path from 'path';
 import pool from './db/index.js';
+import { resolvePath, STORAGE_ROOT } from './services/storageRefService.js';
+import { createTemplate, activateTemplate } from './services/visionTemplateService.js';
+import { DEFAULT_THRESHOLDS } from './tools/inspect_product_quality.js';
 
 const THRESHOLD_FIELDS = [
-  { key: 'similarityMin', label: 'Similitud mínima (0-1)', step: '0.01' },
-  { key: 'maxDiffAreaRatio', label: 'Área diferente máxima (0-1)', step: '0.001' },
-  { key: 'defectConfidenceMin', label: 'Confianza mínima de defecto (0-1)', step: '0.01' },
-  { key: 'alignmentMaxShift', label: 'Tolerancia de corrimiento (px)', step: '1' },
-  { key: 'alignmentMaxRotationDeg', label: 'Tolerancia de rotación (°)', step: '1' },
-  { key: 'alignmentRotationStepDeg', label: 'Paso de búsqueda de ángulo (°)', step: '1' }
+  { key: 'similarityMin', label: 'Similitud mínima', step: '0.01', help: 'Qué tan parecida debe ser la foto al template para aceptarla (0 = nada parecida, 1 = idéntica).' },
+  { key: 'maxDiffAreaRatio', label: 'Área diferente máxima', step: '0.001', help: 'Qué porcentaje de la foto puede verse distinto antes de marcarla como defecto (0.03 = hasta 3%).' },
+  { key: 'defectConfidenceMin', label: 'Confianza mínima de defecto', step: '0.01', help: 'Qué tan segura debe estar la comparación antes de reportar un defecto.' },
+  { key: 'alignmentMaxShift', label: 'Tolerancia de corrimiento (px)', step: '1', help: 'Cuánto se le permite a la pieza no estar perfectamente centrada, en píxeles.' },
+  { key: 'alignmentMaxRotationDeg', label: 'Tolerancia de rotación (°)', step: '1', help: 'Cuántos grados se le permite a la pieza quedar chueca antes de comparar.' },
+  { key: 'alignmentRotationStepDeg', label: 'Paso de búsqueda de ángulo (°)', step: '1', help: 'Qué tan fino busca el ángulo correcto — más chico es más preciso pero más lento.' }
 ];
 
 function escapeHtml (s) {
@@ -43,31 +47,76 @@ function statusCardHtml (toolId, s) {
 }
 
 function templateFormHtml (t) {
-  const th = t.thresholds || {};
-  const fields = THRESHOLD_FIELDS.map(({ key, label, step }) => `
+  // Se muestra el valor EFECTIVO (el override guardado, o si no hay, el
+  // default de fábrica) — antes se veía en blanco y parecía "sin configurar".
+  const th = { ...DEFAULT_THRESHOLDS, ...(t.thresholds || {}) };
+  const fields = THRESHOLD_FIELDS.map(({ key, label, step, help }) => `
       <label>${escapeHtml(label)}
         <input type="number" step="${step}" name="${key}" value="${th[key] ?? ''}">
+        <span class="help">${escapeHtml(help)}</span>
       </label>`).join('');
   return `
     <form method="POST" action="/templates/${t.id}/thresholds" class="tpl">
       <h4>${escapeHtml(t.product_code)} &middot; ${escapeHtml(t.operation_id)} &middot; ${escapeHtml(t.station_id)} &middot; ${escapeHtml(t.line_id)} <span class="faint">v${t.version}</span></h4>
+      <img class="thumb" src="/image?ref=${encodeURIComponent(t.image_ref)}" alt="template">
       <div class="fields">${fields}</div>
       <button type="submit">Guardar</button>
     </form>`;
+}
+
+const RESULT_LABELS = {
+  accepted: { label: 'aceptada', cls: 'ok' },
+  rejected: { label: 'defecto', cls: 'danger' },
+  template_missing: { label: 'sin template', cls: 'warn' }
+};
+
+function frameCardHtml (f) {
+  const rl = RESULT_LABELS[f.result] || { label: f.result, cls: '' };
+  const combo = [f.product_code, f.operation_id, f.station_id, f.line_id].filter(Boolean).join(' · ');
+  const canPromote = f.image_ref && f.product_code && f.operation_id && f.station_id && f.line_id;
+  const promoteForm = canPromote ? `
+      <form method="POST" action="/promote-template">
+        <input type="hidden" name="imageRef" value="${escapeHtml(f.image_ref)}">
+        <input type="hidden" name="productCode" value="${escapeHtml(f.product_code)}">
+        <input type="hidden" name="operationId" value="${escapeHtml(f.operation_id)}">
+        <input type="hidden" name="stationId" value="${escapeHtml(f.station_id)}">
+        <input type="hidden" name="lineId" value="${escapeHtml(f.line_id)}">
+        <button type="submit" class="small">Usar como template</button>
+      </form>` : '';
+  return `
+    <div class="tpl frame">
+      ${f.image_ref ? `<img class="thumb" src="/image?ref=${encodeURIComponent(f.image_ref)}" alt="frame">` : ''}
+      <div>
+        <p><span class="badge ${rl.cls}">${escapeHtml(rl.label)}</span> <span class="faint">${escapeHtml(combo)}</span></p>
+        <p class="faint">${escapeHtml(f.created_at)}${f.similarity_score != null ? ` · similitud ${f.similarity_score}` : ''}</p>
+        ${promoteForm}
+      </div>
+    </div>`;
 }
 
 async function renderPage (tools, state) {
   const hasVision = tools.some((t) => t.meta.id === 'inspect_product_quality');
   const templates = hasVision
     ? (await pool.query(
-        `SELECT id, product_code, operation_id, station_id, line_id, version, thresholds
+        `SELECT id, product_code, operation_id, station_id, line_id, version, thresholds, image_ref
          FROM vision_templates WHERE status = 'active' ORDER BY product_code`
+      )).rows
+    : [];
+  const frames = hasVision
+    ? (await pool.query(
+        `SELECT id, result, similarity_score, diff_area_ratio, image_ref, created_at,
+                raw_result->>'productCode' AS product_code, raw_result->>'operationId' AS operation_id,
+                raw_result->>'stationId' AS station_id, raw_result->>'lineId' AS line_id
+         FROM vision_inspection_results ORDER BY created_at DESC LIMIT 12`
       )).rows
     : [];
 
   const cards = tools.map((t) => statusCardHtml(t.meta.id, state[t.meta.id])).join('');
   const templatesSection = hasVision
     ? (templates.length ? templates.map(templateFormHtml).join('') : '<p class="faint">No hay templates activos todavía.</p>')
+    : '';
+  const framesSection = hasVision
+    ? (frames.length ? frames.map(frameCardHtml).join('') : '<p class="faint">Todavía no llega ninguna foto.</p>')
     : '';
 
   // Mismos tokens de color que tools.orcalabs.mx (el orquestador central),
@@ -111,21 +160,34 @@ async function renderPage (tools, state) {
   }
   .badge.ok{color:var(--color-ok)} .badge.danger{color:var(--color-danger)}
   .err{color:var(--color-danger); font-size:.8rem; margin:.6rem 0 0; font-family:ui-monospace,monospace}
-  .fields{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:.7rem}
+  .fields{display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:.9rem}
   .tpl label{display:block; font-size:.7rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.03em}
   .tpl input{
     display:block; width:100%; margin-top:.3rem; padding:.4rem; font-size:.85rem;
     background:var(--color-bg); border:1px solid var(--color-border); border-radius:.375rem; color:var(--color-text);
   }
+  .help{display:block; margin-top:.25rem; font-size:.68rem; text-transform:none; letter-spacing:0; color:var(--color-faint); font-weight:normal}
+  .section-help{color:var(--color-muted); font-size:.8rem; margin:0 0 .8rem}
+  .thumb{width:100%; max-height:160px; object-fit:contain; background:#000; border-radius:.375rem; margin-bottom:.7rem; display:block}
+  .frame{display:flex; gap:1rem; align-items:flex-start}
+  .frame .thumb{width:120px; max-height:90px; margin-bottom:0; flex-shrink:0}
+  .frame p{margin:.15rem 0; font-size:.8rem}
+  .badge.warn{color:var(--color-warn)}
   button{
     margin-top:1rem; padding:.5rem 1.1rem; border:1px solid var(--color-brass); border-radius:.375rem;
     background:var(--color-brass); color:var(--color-bg); font-weight:600; font-size:.8rem; cursor:pointer;
   }
+  button.small{margin-top:.5rem; padding:.3rem .7rem; font-size:.72rem}
   button:hover{opacity:.9}
 </style></head><body>
 <header><div class="mark">VF</div><h1>tool-vision-followups &middot; ${escapeHtml(process.env.CORE_BASE_URL || '')}</h1></header>
 ${cards}
-${hasVision ? `<h2>Umbrales de inspección visual</h2>${templatesSection}` : ''}
+${hasVision ? `
+<h2>Fotos recientes</h2>
+<p class="section-help">Cada foto que llega de la cámara. Si una está bien y quieres que sea la nueva referencia, dale "Usar como template".</p>
+${framesSection}
+<h2>Templates activos (la "pieza buena" con la que se compara)</h2>
+${templatesSection}` : ''}
 </body></html>`;
 }
 
@@ -146,6 +208,28 @@ async function updateThresholds (req, templateId) {
   );
 }
 
+async function readFormBody (req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+}
+
+// Paso deliberado: convierte una foto YA recibida (nunca "la primera que
+// llegó") en el nuevo template activo — reutiliza el archivo que ya está en
+// storage, no hace falta volver a subirlo.
+async function promoteToTemplate (req) {
+  const body = await readFormBody(req);
+  const imageRef = body.get('imageRef');
+  const combo = {
+    productCode: body.get('productCode'),
+    operationId: body.get('operationId'),
+    stationId: body.get('stationId'),
+    lineId: body.get('lineId')
+  };
+  const template = await createTemplate({ ...combo, imageRef });
+  await activateTemplate(template.id);
+}
+
 export async function handleDashboardRequest (req, res, { tools, state }) {
   const url = new URL(req.url, `http://${req.headers.host}`);
 
@@ -154,9 +238,51 @@ export async function handleDashboardRequest (req, res, { tools, state }) {
     return res.end(await renderPage(tools, state));
   }
 
+  if (req.method === 'GET' && url.pathname === '/image') {
+    const ref = url.searchParams.get('ref');
+    let filePath;
+    try {
+      filePath = resolvePath(ref);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain' });
+      return res.end('ref inválido');
+    }
+    // ref viene de un query param — nunca debe poder salirse de STORAGE_ROOT.
+    if (!filePath.startsWith(STORAGE_ROOT)) {
+      res.writeHead(400, { 'Content-Type': 'text/plain' });
+      return res.end('ref inválido');
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    try {
+      if (ext === '.tif' || ext === '.tiff' || ext === '.bmp') {
+        // Los navegadores no muestran TIFF/BMP en <img> — se convierte a PNG
+        // al vuelo (las fotos reales de la cámara llegan en .tif).
+        const sharp = (await import('sharp')).default;
+        const png = await sharp(filePath).png().toBuffer();
+        res.writeHead(200, { 'Content-Type': 'image/png' });
+        return res.end(png);
+      }
+      const fs = await import('fs');
+      const contentType = ext === '.png' ? 'image/png' : 'image/jpeg';
+      res.writeHead(200, { 'Content-Type': contentType });
+      return fs.createReadStream(filePath)
+        .on('error', () => { res.writeHead(404); res.end('no encontrada'); })
+        .pipe(res);
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      return res.end('no encontrada');
+    }
+  }
+
   const match = req.method === 'POST' && url.pathname.match(/^\/templates\/([^/]+)\/thresholds$/);
   if (match) {
     await updateThresholds(req, match[1]);
+    res.writeHead(303, { Location: '/' });
+    return res.end();
+  }
+
+  if (req.method === 'POST' && url.pathname === '/promote-template') {
+    await promoteToTemplate(req);
     res.writeHead(303, { Location: '/' });
     return res.end();
   }

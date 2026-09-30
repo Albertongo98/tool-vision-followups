@@ -18,7 +18,7 @@ export const meta = {
   produces: ['DEFECT_FOUND', 'PRODUCT_INSPECTION_PASSED', 'INSPECTION_TEMPLATE_MISSING', 'INSPECTION_IMAGE_UNAVAILABLE']
 };
 
-const DEFAULT_THRESHOLDS = {
+export const DEFAULT_THRESHOLDS = {
   similarityMin: 0.94,
   defectConfidenceMin: 0.85,
   maxDiffAreaRatio: 0.03,
@@ -34,6 +34,12 @@ export async function handler (event) {
 
   const template = await findActiveTemplate({ productCode, operationId, stationId, lineId });
   if (!template) {
+    // Se guarda igual (sin template_id) para que la foto quede visible en el
+    // dashboard y se pueda elegir como template a posteriori — VAI-003.
+    await saveInspectionResult({
+      eventId: event.event_id, partId, batchId, frameId,
+      imageRef, result: 'template_missing', rawResult: { productCode, operationId, stationId, lineId }
+    });
     return {
       event: { type: 'INSPECTION_TEMPLATE_MISSING', category: 'quality', severity: 'high' },
       asset: event.asset,
@@ -90,8 +96,9 @@ export async function handler (event) {
     similarityScore,
     diffAreaRatio,
     result: passed ? 'accepted' : 'rejected',
+    imageRef,
     evidenceRef,
-    rawResult: { boundingBox, thresholds }
+    rawResult: { boundingBox, thresholds, productCode, operationId, stationId, lineId }
   });
 
   if (passed) {

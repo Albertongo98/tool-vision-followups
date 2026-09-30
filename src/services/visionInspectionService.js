@@ -5,16 +5,16 @@ import pool from '../db/index.js';
 
 export async function saveInspectionResult ({
   eventId, templateId, partId, batchId, frameId,
-  similarityScore, diffAreaRatio, result, evidenceRef, rawResult
+  similarityScore, diffAreaRatio, result, imageRef, evidenceRef, rawResult
 }) {
   const { rows } = await pool.query(
     `INSERT INTO vision_inspection_results (
        id, event_id, template_id, part_id, batch_id, frame_id,
-       similarity_score, diff_area_ratio, result, evidence_ref, raw_result
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       similarity_score, diff_area_ratio, result, image_ref, evidence_ref, raw_result
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
      RETURNING id`,
     [uuidv4(), eventId || null, templateId || null, partId || null, batchId || null, frameId || null,
-      similarityScore, diffAreaRatio, result, evidenceRef || null, rawResult || {}]
+      similarityScore, diffAreaRatio, result, imageRef || null, evidenceRef || null, rawResult || {}]
   );
   return rows[0].id;
 }

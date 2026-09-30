@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS vision_inspection_results (
     similarity_score NUMERIC,
     diff_area_ratio NUMERIC,
     result TEXT NOT NULL,
+    image_ref TEXT,
     evidence_ref TEXT,
     raw_result JSONB DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

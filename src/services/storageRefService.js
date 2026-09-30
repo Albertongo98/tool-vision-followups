@@ -5,7 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 
-const STORAGE_ROOT = process.env.STORAGE_ROOT || path.join(process.cwd(), 'storage');
+export const STORAGE_ROOT = process.env.STORAGE_ROOT || path.join(process.cwd(), 'storage');
 
 export function resolvePath (storageRef) {
   if (!storageRef || !storageRef.startsWith('storage://')) {
