@@ -143,12 +143,23 @@ http.createServer((req, res) => {
     res.writeHead(200);
     return res.end(JSON.stringify({ status: 'ok' }));
   }
+  if (url.pathname === '/ready') {
+    // No depende de que lleguen eventos (ERP u otros) — solo de que el
+    // proceso tenga lo que necesita para operar (su propia base).
+    return pool.query('SELECT 1').then(() => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ready' }));
+    }).catch((err) => {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'not_ready', error: errorMessage(err) }));
+    });
+  }
   if (url.pathname === '/status') {
     res.setHeader('Content-Type', 'application/json');
     res.writeHead(200);
     return res.end(JSON.stringify({
       pollIntervalMs: POLL_INTERVAL_MS,
-      coreBaseUrl: process.env.CORE_BASE_URL,
+      coreBaseUrl: (process.env.ISOTOOLS_API_URL || process.env.CORE_BASE_URL),
       toolIds: TOOLS.map((t) => t.meta.id),
       tools: state
     }, null, 2));
@@ -167,6 +178,6 @@ http.createServer((req, res) => {
   });
 }).listen(PORT, () => console.log(`[poll] status en :${PORT} (/health, /status, / dashboard)`));
 
-console.log(`[poll] arrancando · intervalo ${POLL_INTERVAL_MS}ms · plataforma ${process.env.CORE_BASE_URL}`);
+console.log(`[poll] arrancando · intervalo ${POLL_INTERVAL_MS}ms · plataforma ${(process.env.ISOTOOLS_API_URL || process.env.CORE_BASE_URL)}`);
 loop();
 setInterval(loop, POLL_INTERVAL_MS);

@@ -4,11 +4,14 @@
 // HTTP con la API key. Nunca se hace push/PR al repo IsoTools.
 import { randomUUID } from 'crypto';
 
-const BASE = process.env.CORE_BASE_URL;
-const KEY = process.env.API_KEY;
+// ISOTOOLS_API_URL / ISOTOOLS_API_KEY son los nombres oficiales (Runbook
+// IsoTools, Sección A.2) — CORE_BASE_URL/API_KEY quedan de respaldo mientras
+// se confirma que el corte a los nuevos no rompe nada.
+const BASE = process.env.ISOTOOLS_API_URL || process.env.CORE_BASE_URL;
+const KEY = process.env.ISOTOOLS_API_KEY || process.env.API_KEY;
 
 if (!BASE || !KEY) {
-  throw new Error('Faltan CORE_BASE_URL y/o API_KEY en el .env (ver .env.example)');
+  throw new Error('Faltan ISOTOOLS_API_URL y/o ISOTOOLS_API_KEY en el .env (ver .env.example)');
 }
 
 async function request (path, options = {}) {

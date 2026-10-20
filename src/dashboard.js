@@ -187,7 +187,7 @@ async function renderPage (tools, state) {
   button.small{margin-top:.5rem; padding:.3rem .7rem; font-size:.72rem}
   button:hover{opacity:.9}
 </style></head><body>
-<header><div class="mark">VF</div><h1>tool-vision-followups &middot; ${escapeHtml(process.env.CORE_BASE_URL || '')}</h1></header>
+<header><div class="mark">VF</div><h1>tool-vision-followups &middot; ${escapeHtml((process.env.ISOTOOLS_API_URL || process.env.CORE_BASE_URL) || '')}</h1></header>
 ${cards}
 ${hasVision ? `
 <h2>Fotos recientes</h2>
