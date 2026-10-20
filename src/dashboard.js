@@ -1,17 +1,16 @@
 // src/dashboard.js
-// Pantalla de seguimiento (HTML) + edición de umbrales de visión, para que
-// alguien no técnico (Carlos) le dé seguimiento a la tool sin entrar a logs
-// ni a SQL. Mismo patrón que scripts/view.js: Node puro, sin framework ni
-// dependencias nuevas.
-// ponytail: sin autenticación, a propósito — se accede directo desde el
-// console del orquestador (botón "Abrir herramienta"). Cualquiera con la URL
-// puede editar los umbrales de producción; si eso deja de ser aceptable,
-// aquí es donde reintroducir HTTP Basic Auth (ya se hizo una vez, se quitó).
+// Pantalla de seguimiento (HTML) + edición de umbrales de visión + cierre de
+// seguimientos, para que alguien no técnico (Carlos) le dé seguimiento a la
+// tool sin entrar a logs ni a SQL. Mismo patrón que scripts/view.js: Node
+// puro, sin framework nuevo.
+// La protección de sesión (Logto) vive un nivel arriba, en poll.js — este
+// módulo asume que ya pasó esa barrera cuando lo llaman.
 import path from 'path';
 import pool from './db/index.js';
 import { resolvePath, STORAGE_ROOT } from './services/storageRefService.js';
 import { createTemplate, activateTemplate } from './services/visionTemplateService.js';
 import { DEFAULT_THRESHOLDS } from './tools/inspect_product_quality.js';
+import { closeFollowup } from './services/followupService.js';
 
 const THRESHOLD_FIELDS = [
   { key: 'similarityMin', label: 'Similitud mínima', step: '0.01', help: 'Qué tan parecida debe ser la foto al template para aceptarla (0 = nada parecida, 1 = idéntica).' },
@@ -101,8 +100,35 @@ function frameCardHtml (f) {
     </div>`;
 }
 
+const PRIORITY_CLASS = { critical: 'danger', high: 'danger', medium: 'warn', low: 'ok' };
+
+function followupCardHtml (f) {
+  const isOpen = f.status !== 'closed';
+  const badgeCls = isOpen ? (PRIORITY_CLASS[f.priority] || 'warn') : 'ok';
+  const closeForm = isOpen ? `
+      <form method="POST" action="/followups/${f.id}/close">
+        <button type="submit" class="small">Cerrar</button>
+      </form>` : '';
+  return `
+    <div class="tpl followup">
+      <p>
+        <span class="badge ${badgeCls}">${escapeHtml(f.status)}</span>
+        <strong>${escapeHtml(f.title)}</strong>
+        <span class="faint">&middot; ${escapeHtml(f.followup_code)}</span>
+      </p>
+      <p class="faint">
+        Dueño: ${escapeHtml(f.owner || '—')} &middot;
+        Prioridad: ${escapeHtml(f.priority)} &middot;
+        Vence: ${escapeHtml(formatDate(f.due_date))}
+        ${f.escalation_owner ? ` &middot; Escala a: ${escapeHtml(f.escalation_owner)}` : ''}
+      </p>
+      ${closeForm}
+    </div>`;
+}
+
 async function renderPage (tools, state, openMode) {
   const hasVision = tools.some((t) => t.meta.id === 'inspect_product_quality');
+  const hasFollowups = tools.some((t) => t.meta.id === 'automate_followups');
   const templates = hasVision
     ? (await pool.query(
         `SELECT id, product_code, operation_id, station_id, line_id, version, thresholds, image_ref
@@ -117,6 +143,12 @@ async function renderPage (tools, state, openMode) {
          FROM vision_inspection_results ORDER BY created_at DESC LIMIT 12`
       )).rows
     : [];
+  const followups = hasFollowups
+    ? (await pool.query(
+        `SELECT id, followup_code, title, owner, due_date, status, priority, escalation_owner
+         FROM followup_tasks ORDER BY (status = 'open') DESC, due_date ASC LIMIT 20`
+      )).rows
+    : [];
 
   const cards = tools.map((t) => statusCardHtml(t.meta.id, state[t.meta.id])).join('');
   const templatesSection = hasVision
@@ -124,6 +156,9 @@ async function renderPage (tools, state, openMode) {
     : '';
   const framesSection = hasVision
     ? (frames.length ? frames.map(frameCardHtml).join('') : '<p class="faint">Todavía no llega ninguna foto.</p>')
+    : '';
+  const followupsSection = hasFollowups
+    ? (followups.length ? followups.map(followupCardHtml).join('') : '<p class="faint">No hay seguimientos todavía.</p>')
     : '';
 
   // Mismos tokens de color que tools.orcalabs.mx (el orquestador central),
@@ -179,6 +214,7 @@ async function renderPage (tools, state, openMode) {
   .frame{display:flex; gap:1rem; align-items:flex-start}
   .frame .thumb{width:120px; max-height:90px; margin-bottom:0; flex-shrink:0}
   .frame p{margin:.15rem 0; font-size:.8rem}
+  .followup p{margin:.15rem 0; font-size:.8rem}
   .badge.warn{color:var(--color-warn)}
   button{
     margin-top:1rem; padding:.5rem 1.1rem; border:1px solid var(--color-brass); border-radius:.375rem;
@@ -197,6 +233,10 @@ ${hasVision ? `
 ${framesSection}
 <h2>Templates activos (la "pieza buena" con la que se compara)</h2>
 ${templatesSection}` : ''}
+${hasFollowups ? `
+<h2>Seguimientos</h2>
+<p class="section-help">Las tareas que esta tool creó (reporte 8D, proyecto en riesgo, pedido del ERP sin surtir). Ciérralas cuando ya se resolvieron.</p>
+${followupsSection}` : ''}
 </body></html>`;
 }
 
@@ -292,6 +332,13 @@ export async function handleDashboardRequest (req, res, { tools, state, openMode
 
   if (req.method === 'POST' && url.pathname === '/promote-template') {
     await promoteToTemplate(req);
+    res.writeHead(303, { Location: '/' });
+    return res.end();
+  }
+
+  const closeMatch = req.method === 'POST' && url.pathname.match(/^\/followups\/([^/]+)\/close$/);
+  if (closeMatch) {
+    await closeFollowup(closeMatch[1]);
     res.writeHead(303, { Location: '/' });
     return res.end();
   }
