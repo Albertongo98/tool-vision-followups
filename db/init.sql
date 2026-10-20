@@ -100,6 +100,10 @@ INSERT INTO event_rules (id, enabled, source_event_type, target_type, target_too
 VALUES ('rule-followup-project-at-risk', TRUE, 'PROJECT_AT_RISK', 'tool', 'automate_followups', '{"data.status": ["at_risk"]}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
+INSERT INTO event_rules (id, enabled, source_event_type, target_type, target_tool_id, filter)
+VALUES ('rule-followup-erp-order-unfulfillable', TRUE, 'ERP_SALES_ORDER_UNFULFILLABLE', 'tool', 'automate_followups', '{}'::jsonb)
+ON CONFLICT (id) DO NOTHING;
+
 -- Cursor de polling: hasta que seq de la plataforma ya procesamos, por tool.
 -- Sin esto, cada arranque reprocesaria el historico completo.
 CREATE TABLE IF NOT EXISTS poll_cursors (

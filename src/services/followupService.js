@@ -3,10 +3,24 @@
 // tareas con idempotencia por source_event_id (CER-003/CER-005).
 import { v4 as uuidv4 } from 'uuid';
 import pool from '../db/index.js';
+import { mapErpSalesOrderUnfulfillable } from './erpAdapters.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const TEMPLATES = {
+  // El adaptador aísla el formato crudo del ERP — la plantilla solo conoce
+  // orderId/contact/reason, nunca los nombres de campo reales de Microsip.
+  ERP_SALES_ORDER_UNFULFILLABLE: (data) => {
+    const order = mapErpSalesOrderUnfulfillable(data);
+    return [
+      {
+        title: `Dar seguimiento a pedido no surtido${order.reason ? ` (${order.reason})` : ''}`,
+        owner: order.contact || 'sales.manager@company.com',
+        slaDays: 1,
+        priority: 'high'
+      }
+    ];
+  },
   '8D_REPORT_ISSUED': (data) => [
     { title: 'Validar causa raíz', owner: data.ownerEmail || 'quality.engineer@company.com', slaDays: 2, priority: 'high' },
     { title: 'Adjuntar evidencia de contención', owner: 'quality.engineer@company.com', slaDays: 1, priority: 'high', evidenceRequired: true },
@@ -29,10 +43,14 @@ const TEMPLATES = {
 function resolveOriginType (eventType) {
   if (eventType === '8D_REPORT_ISSUED') return '8d';
   if (eventType === 'PROJECT_AT_RISK') return 'project';
+  if (eventType === 'ERP_SALES_ORDER_UNFULFILLABLE') return 'erp_order';
   return 'manual';
 }
 
 function resolveOriginId (eventType, data) {
+  if (eventType === 'ERP_SALES_ORDER_UNFULFILLABLE') {
+    return mapErpSalesOrderUnfulfillable(data).orderId;
+  }
   return data.reportId || data.ncId || data.projectId || data.id || null;
 }
 

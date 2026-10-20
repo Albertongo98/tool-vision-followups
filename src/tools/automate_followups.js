@@ -13,7 +13,7 @@ export const meta = {
   version: '1.1.0',
   category: 'system',
   description: 'Crea tareas de seguimiento con responsable y fecha límite cuando se emite un reporte 8D o un proyecto entra en riesgo, con reglas configurables e idempotencia (ISO 9001 §10.2).',
-  consumes: ['SALES_PREDICTED', '8D_REPORT_ISSUED', 'PROJECT_AT_RISK'],
+  consumes: ['SALES_PREDICTED', '8D_REPORT_ISSUED', 'PROJECT_AT_RISK', 'ERP_SALES_ORDER_UNFULFILLABLE'],
   produces: ['FOLLOWUP_SCHEDULED']
 };
 
