@@ -101,7 +101,7 @@ function frameCardHtml (f) {
     </div>`;
 }
 
-async function renderPage (tools, state) {
+async function renderPage (tools, state, openMode) {
   const hasVision = tools.some((t) => t.meta.id === 'inspect_product_quality');
   const templates = hasVision
     ? (await pool.query(
@@ -186,7 +186,9 @@ async function renderPage (tools, state) {
   }
   button.small{margin-top:.5rem; padding:.3rem .7rem; font-size:.72rem}
   button:hover{opacity:.9}
+  .open-mode{background:var(--color-warn); color:var(--color-bg); font-size:.75rem; font-weight:600; text-align:center; padding:.4rem; border-radius:.375rem; margin-bottom:1rem}
 </style></head><body>
+${openMode ? '<div class="open-mode">Modo abierto — sin autenticación</div>' : ''}
 <header><div class="mark">VF</div><h1>tool-vision-followups &middot; ${escapeHtml((process.env.ISOTOOLS_API_URL || process.env.CORE_BASE_URL) || '')}</h1></header>
 ${cards}
 ${hasVision ? `
@@ -237,12 +239,12 @@ async function promoteToTemplate (req) {
   await activateTemplate(template.id);
 }
 
-export async function handleDashboardRequest (req, res, { tools, state }) {
+export async function handleDashboardRequest (req, res, { tools, state, openMode }) {
   const url = new URL(req.url, `http://${req.headers.host}`);
 
   if (req.method === 'GET' && url.pathname === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(await renderPage(tools, state));
+    return res.end(await renderPage(tools, state, openMode));
   }
 
   if (req.method === 'GET' && url.pathname === '/image') {

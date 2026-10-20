@@ -13,5 +13,6 @@ apikey.txt
 # proyecto 100% Node/JS: cualquier .py suelto aquí es de otro repo por error
 *.py
 
-# manuales/PDFs sueltos que se pegan en la raíz al adjuntarlos en el chat
+# manuales/PDFs/Word sueltos que se pegan en la raíz al adjuntarlos en el chat
 /*.pdf
+/*.docx

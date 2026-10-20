@@ -13,6 +13,7 @@ import * as inspectProductQuality from './tools/inspect_product_quality.js';
 import * as automateFollowups from './tools/automate_followups.js';
 import { handleDashboardRequest } from './dashboard.js';
 import { handleFrameUpload } from './frameIngest.js';
+import { handleLogin, handleCallback, handleLogout, handleMe, ssoConfigured, getSession } from './auth/oidc.js';
 
 const POLL_INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS || 5000);
 const ALL_TOOLS = { inspect_product_quality: inspectProductQuality, automate_followups: automateFollowups };
@@ -122,13 +123,27 @@ async function tick (tool) {
   }
 }
 
+// Espera creciente (runbook 11.2): si el core no responde, no insistir cada
+// POLL_INTERVAL_MS fijo — duplica la espera por cada fallo seguido, con tope,
+// y vuelve al intervalo normal en cuanto una vuelta sale bien.
+let consecutiveFailures = 0;
+const MAX_BACKOFF_MS = 60000;
+
 async function loop () {
+  let anyFailure = false;
   for (const tool of TOOLS) {
     await tick(tool).catch((err) => {
+      anyFailure = true;
       console.error(`[poll] fallo en ${tool.meta.id}:`, err.message);
       state[tool.meta.id].lastError = { at: new Date().toISOString(), message: errorMessage(err) };
     });
   }
+  consecutiveFailures = anyFailure ? consecutiveFailures + 1 : 0;
+  const delay = anyFailure
+    ? Math.min(POLL_INTERVAL_MS * (2 ** consecutiveFailures), MAX_BACKOFF_MS)
+    : POLL_INTERVAL_MS;
+  if (anyFailure) console.warn(`[poll] reintentando en ${delay}ms (fallo #${consecutiveFailures} seguido)`);
+  setTimeout(loop, delay);
 }
 
 // Servidor HTTP: /health y /status (JSON, sin autenticar, no exponen nada
@@ -165,13 +180,50 @@ http.createServer((req, res) => {
     }, null, 2));
   }
   if (url.pathname === '/frames') {
+    // Máquina a máquina (el puente local de la cámara) — el SSO es solo
+    // para personas, igual que el poll al core nunca se protege con sesión.
     return handleFrameUpload(req, res, url).catch((err) => {
       console.error('[frameIngest] error:', errorMessage(err));
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: errorMessage(err) }));
     });
   }
-  handleDashboardRequest(req, res, { tools: TOOLS, state }).catch((err) => {
+
+  if (url.pathname === '/auth/login') {
+    return handleLogin(req, res, url).catch((err) => {
+      console.error('[auth] error en login:', errorMessage(err));
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('error iniciando el login');
+    });
+  }
+  if (url.pathname === '/auth/callback') {
+    return handleCallback(req, res).catch((err) => {
+      console.error('[auth] error en callback:', errorMessage(err));
+      res.writeHead(400, { 'Content-Type': 'text/plain' });
+      res.end('no se pudo completar el login — intenta de nuevo desde /auth/login');
+    });
+  }
+  if (url.pathname === '/auth/logout') {
+    return handleLogout(req, res).catch((err) => {
+      console.error('[auth] error en logout:', errorMessage(err));
+      res.writeHead(302, { Location: '/' });
+      res.end();
+    });
+  }
+  if (url.pathname === '/auth/me') {
+    return handleMe(req, res);
+  }
+
+  // Modo abierto (runbook Sección 12.2): mientras no haya SSO configurado
+  // (o para lo que no requiere persona, ver /frames arriba), se deja pasar
+  // — dashboard.js pinta el aviso correspondiente.
+  if (ssoConfigured() && !getSession(req)) {
+    const returnTo = encodeURIComponent(url.pathname + url.search);
+    res.writeHead(302, { Location: `/auth/login?returnTo=${returnTo}` });
+    return res.end();
+  }
+
+  handleDashboardRequest(req, res, { tools: TOOLS, state, openMode: !ssoConfigured() }).catch((err) => {
     console.error('[dashboard] error:', errorMessage(err));
     res.writeHead(500, { 'Content-Type': 'text/plain' });
     res.end('error interno');
@@ -180,4 +232,3 @@ http.createServer((req, res) => {
 
 console.log(`[poll] arrancando · intervalo ${POLL_INTERVAL_MS}ms · plataforma ${(process.env.ISOTOOLS_API_URL || process.env.CORE_BASE_URL)}`);
 loop();
-setInterval(loop, POLL_INTERVAL_MS);

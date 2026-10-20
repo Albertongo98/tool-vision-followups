@@ -8,11 +8,13 @@
     "test:vision": "node scripts/test_inspect_product_quality.js",
     "test:alignment": "node scripts/test_image_alignment.js",
     "test:followups": "node scripts/test_automate_followups.js",
+    "test:session": "node scripts/test_session.js",
     "view": "node scripts/view.js",
     "demo": "node scripts/demo_real_photo.js"
   },
   "dependencies": {
     "dotenv": "^17.3.1",
+    "openid-client": "^6.8.8",
     "pg": "^8.18.0",
     "sharp": "^0.33.5",
     "uuid": "^9.0.1"
