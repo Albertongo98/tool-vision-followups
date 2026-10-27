@@ -14,7 +14,7 @@ const TEMPLATES = {
     const order = mapErpSalesOrderUnfulfillable(data);
     return [
       {
-        title: `Dar seguimiento a pedido no surtido${order.reason ? ` (${order.reason})` : ''}`,
+        title: `Dar seguimiento a pedido no surtido${order.reason ? `: ${order.reason}` : ''}`,
         owner: order.contact || 'sales.manager@company.com',
         slaDays: 1,
         priority: 'high'

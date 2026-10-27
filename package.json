@@ -9,6 +9,7 @@
     "test:alignment": "node scripts/test_image_alignment.js",
     "test:followups": "node scripts/test_automate_followups.js",
     "test:session": "node scripts/test_session.js",
+    "test:erp": "node scripts/test_erp_adapter.js",
     "view": "node scripts/view.js",
     "demo": "node scripts/demo_real_photo.js"
   },
