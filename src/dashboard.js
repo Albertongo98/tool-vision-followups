@@ -126,7 +126,14 @@ function followupCardHtml (f) {
     </div>`;
 }
 
-async function renderPage (tools, state, openMode) {
+const CATALOG_URL = 'https://api-events.orcalabs.mx/';
+
+function followupTabsHtml (statusFilter, counts) {
+  const tab = (value, label) => `<a class="tab${statusFilter === value ? ' active' : ''}" href="/?followupStatus=${value}">${label} (${counts[value] ?? 0})</a>`;
+  return `<div class="tabs">${tab('open', 'Abiertos')}${tab('closed', 'Cerrados')}${tab('all', 'Todos')}</div>`;
+}
+
+async function renderPage (tools, state, openMode, searchParams) {
   const hasVision = tools.some((t) => t.meta.id === 'inspect_product_quality');
   const hasFollowups = tools.some((t) => t.meta.id === 'automate_followups');
   const templates = hasVision
@@ -143,12 +150,24 @@ async function renderPage (tools, state, openMode) {
          FROM vision_inspection_results ORDER BY created_at DESC LIMIT 12`
       )).rows
     : [];
-  const followups = hasFollowups
-    ? (await pool.query(
-        `SELECT id, followup_code, title, owner, due_date, status, priority, escalation_owner
-         FROM followup_tasks ORDER BY (status = 'open') DESC, due_date ASC LIMIT 20`
-      )).rows
-    : [];
+
+  const statusFilter = ['open', 'closed', 'all'].includes(searchParams?.get('followupStatus'))
+    ? searchParams.get('followupStatus')
+    : 'open';
+  let followups = [];
+  let followupCounts = { open: 0, closed: 0, all: 0 };
+  if (hasFollowups) {
+    const followupWhere = statusFilter === 'open' ? `WHERE status != 'closed'` : statusFilter === 'closed' ? `WHERE status = 'closed'` : '';
+    followups = (await pool.query(
+      `SELECT id, followup_code, title, owner, due_date, status, priority, escalation_owner
+       FROM followup_tasks ${followupWhere} ORDER BY (status = 'open') DESC, due_date ASC LIMIT 20`
+    )).rows;
+    const { rows: countRows } = await pool.query(`SELECT status, COUNT(*)::int AS n FROM followup_tasks GROUP BY status`);
+    for (const { status, n } of countRows) {
+      followupCounts.all += n;
+      followupCounts[status === 'closed' ? 'closed' : 'open'] += n;
+    }
+  }
 
   const cards = tools.map((t) => statusCardHtml(t.meta.id, state[t.meta.id])).join('');
   const templatesSection = hasVision
@@ -158,7 +177,7 @@ async function renderPage (tools, state, openMode) {
     ? (frames.length ? frames.map(frameCardHtml).join('') : '<p class="faint">Todavía no llega ninguna foto.</p>')
     : '';
   const followupsSection = hasFollowups
-    ? (followups.length ? followups.map(followupCardHtml).join('') : '<p class="faint">No hay seguimientos todavía.</p>')
+    ? (followups.length ? followups.map(followupCardHtml).join('') : '<p class="faint">No hay seguimientos con ese filtro.</p>')
     : '';
 
   // Mismos tokens de color que tools.orcalabs.mx (el orquestador central),
@@ -223,20 +242,43 @@ async function renderPage (tools, state, openMode) {
   button.small{margin-top:.5rem; padding:.3rem .7rem; font-size:.72rem}
   button:hover{opacity:.9}
   .open-mode{background:var(--color-warn); color:var(--color-bg); font-size:.75rem; font-weight:600; text-align:center; padding:.4rem; border-radius:.375rem; margin-bottom:1rem}
+  .nav-actions{margin-left:auto; display:flex; gap:.6rem}
+  .navlink{
+    font-size:.72rem; color:var(--color-muted); text-decoration:none; border:1px solid var(--color-border);
+    border-radius:.375rem; padding:.35rem .7rem; white-space:nowrap;
+  }
+  .navlink:hover{color:var(--color-text); border-color:var(--color-muted)}
+  .tabs{display:flex; gap:.5rem; margin-bottom:.8rem}
+  .tab{
+    font-size:.72rem; text-transform:uppercase; letter-spacing:.03em; color:var(--color-faint); text-decoration:none;
+    border:1px solid var(--color-border); border-radius:1rem; padding:.3rem .8rem;
+  }
+  .tab.active{color:var(--color-brass); border-color:var(--color-brass)}
+  button.danger{background:transparent; color:var(--color-danger); border-color:var(--color-danger)}
 </style></head><body>
 ${openMode ? '<div class="open-mode">Modo abierto — sin autenticación</div>' : ''}
-<header><div class="mark">VF</div><h1>tool-vision-followups &middot; ${escapeHtml((process.env.ISOTOOLS_API_URL || process.env.CORE_BASE_URL) || '')}</h1></header>
+<header>
+  <div class="mark">VF</div><h1>tool-vision-followups &middot; ${escapeHtml((process.env.ISOTOOLS_API_URL || process.env.CORE_BASE_URL) || '')}</h1>
+  <nav class="nav-actions">
+    <a class="navlink" href="${CATALOG_URL}">&larr; Todas las tools</a>
+    ${!openMode ? '<a class="navlink" href="/auth/logout">Cerrar sesión</a>' : ''}
+  </nav>
+</header>
 ${cards}
 ${hasVision ? `
 <h2>Fotos recientes</h2>
-<p class="section-help">Cada foto que llega de la cámara. Si una está bien y quieres que sea la nueva referencia, dale "Usar como template".</p>
+<p class="section-help">Cada foto que llega de la cámara. Si una está bien y quieres que sea la nueva referencia, dale "Usar como template". &middot; <a class="navlink" href="/download/ftp-bridge">Descargar script de escucha FTP</a></p>
 ${framesSection}
 <h2>Templates activos (la "pieza buena" con la que se compara)</h2>
 ${templatesSection}` : ''}
 ${hasFollowups ? `
 <h2>Seguimientos</h2>
 <p class="section-help">Las tareas que esta tool creó (reporte 8D, proyecto en riesgo, pedido del ERP sin surtir). Ciérralas cuando ya se resolvieron.</p>
-${followupsSection}` : ''}
+${followupTabsHtml(statusFilter, followupCounts)}
+${followupsSection}
+<form method="POST" action="/followups/cleanup" onsubmit="return confirm('Esto borra para siempre los seguimientos y corridas de hoy hacia atrás (se quedan solo los creados hoy). No se puede deshacer. ¿Continuar?')">
+  <button type="submit" class="danger">Limpiar historial (mantener solo lo de hoy)</button>
+</form>` : ''}
 </body></html>`;
 }
 
@@ -283,8 +325,24 @@ export async function handleDashboardRequest (req, res, { tools, state, openMode
   const url = new URL(req.url, `http://${req.headers.host}`);
 
   if (req.method === 'GET' && url.pathname === '/') {
+    // Si renderPage truena (ej. una query mala) no debe quedar a medias un
+    // writeHead(200) ya mandado — si no, el catch de arriba intenta mandar
+    // un 500 sobre headers ya enviados y tira el proceso completo.
+    const html = await renderPage(tools, state, openMode, url.searchParams);
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(await renderPage(tools, state, openMode));
+    return res.end(html);
+  }
+
+  if (req.method === 'GET' && url.pathname === '/download/ftp-bridge') {
+    const fs = await import('fs');
+    const filePath = path.join(process.cwd(), 'scripts', 'ftp_bridge.js');
+    res.writeHead(200, {
+      'Content-Type': 'application/javascript; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="ftp_bridge.js"'
+    });
+    return fs.createReadStream(filePath)
+      .on('error', () => { res.writeHead(404); res.end('no encontrado'); })
+      .pipe(res);
   }
 
   if (req.method === 'GET' && url.pathname === '/image') {
@@ -339,6 +397,16 @@ export async function handleDashboardRequest (req, res, { tools, state, openMode
   const closeMatch = req.method === 'POST' && url.pathname.match(/^\/followups\/([^/]+)\/close$/);
   if (closeMatch) {
     await closeFollowup(closeMatch[1]);
+    res.writeHead(303, { Location: '/' });
+    return res.end();
+  }
+
+  // Borra lo de días anteriores (followup_tasks + su ledger de idempotencia
+  // en tool_runs) — se queda solo lo creado "hoy" (fecha del servidor de BD).
+  // Irreversible: el confirm() del botón es la única barrera.
+  if (req.method === 'POST' && url.pathname === '/followups/cleanup') {
+    await pool.query(`DELETE FROM followup_tasks WHERE created_at::date < CURRENT_DATE`);
+    await pool.query(`DELETE FROM tool_runs WHERE started_at::date < CURRENT_DATE`);
     res.writeHead(303, { Location: '/' });
     return res.end();
   }

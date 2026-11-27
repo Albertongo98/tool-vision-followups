@@ -225,6 +225,9 @@ http.createServer((req, res) => {
 
   handleDashboardRequest(req, res, { tools: TOOLS, state, openMode: !ssoConfigured() }).catch((err) => {
     console.error('[dashboard] error:', errorMessage(err));
+    // Red de seguridad: si algún handler ya mandó writeHead antes de tronar,
+    // mandar otro acá tira el proceso completo (ERR_HTTP_HEADERS_SENT).
+    if (res.headersSent) return;
     res.writeHead(500, { 'Content-Type': 'text/plain' });
     res.end('error interno');
   });
