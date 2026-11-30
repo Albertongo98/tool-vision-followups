@@ -1,4 +1,10 @@
 // scripts/ftp_bridge.js
+//
+// ANTES DE CORRER ESTO: configura las variables de entorno de abajo para tu
+// máquina/estación (ver README_ftp_bridge.md en esta misma carpeta, o copia
+// run_ftp_bridge.example.bat con tus valores reales). Nada de esto funciona
+// "tal cual" fuera de la máquina donde se escribió originalmente.
+//
 // Vigila la carpeta local donde cae cada foto (FTP o guardado local de
 // AutoVISION), y la manda al endpoint /frames de inspect_product_quality en
 // Railway, que publica un FRAME_CAPTURED real al bus de la plataforma.
