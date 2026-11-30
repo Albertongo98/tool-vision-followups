@@ -341,7 +341,7 @@ export async function handleDashboardRequest (req, res, { tools, state, openMode
       'Content-Disposition': 'attachment; filename="ftp_bridge.js"'
     });
     return fs.createReadStream(filePath)
-      .on('error', () => { res.writeHead(404); res.end('no encontrado'); })
+      .on('error', () => { if (!res.headersSent) res.writeHead(404); res.end('no encontrado'); })
       .pipe(res);
   }
 
@@ -373,7 +373,7 @@ export async function handleDashboardRequest (req, res, { tools, state, openMode
       const contentType = ext === '.png' ? 'image/png' : 'image/jpeg';
       res.writeHead(200, { 'Content-Type': contentType });
       return fs.createReadStream(filePath)
-        .on('error', () => { res.writeHead(404); res.end('no encontrada'); })
+        .on('error', () => { if (!res.headersSent) res.writeHead(404); res.end('no encontrada'); })
         .pipe(res);
     } catch {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
