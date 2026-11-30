@@ -14,9 +14,11 @@ import * as automateFollowups from './tools/automate_followups.js';
 import { handleDashboardRequest } from './dashboard.js';
 import { handleFrameUpload } from './frameIngest.js';
 import { handleMeasurementUpload } from './measurementIngest.js';
+import { flushMeasurementBatch } from './services/measurementBatchService.js';
 import { handleLogin, handleCallback, handleLogout, handleMe, ssoConfigured, getSession } from './auth/oidc.js';
 
 const POLL_INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS || 5000);
+const MEASUREMENT_BATCH_WINDOW_MS = Number(process.env.MEASUREMENT_BATCH_WINDOW_MS || 15000);
 const ALL_TOOLS = { inspect_product_quality: inspectProductQuality, automate_followups: automateFollowups };
 // TOOL_IDS filtra qué tools corre este proceso (ej. "inspect_product_quality").
 // Sin definir, corre las dos — así el default local (npm run start) no cambia;
@@ -245,3 +247,12 @@ http.createServer((req, res) => {
 
 console.log(`[poll] arrancando · intervalo ${POLL_INTERVAL_MS}ms · plataforma ${(process.env.ISOTOOLS_API_URL || process.env.CORE_BASE_URL)}`);
 loop();
+
+// Agrupa mediciones pendientes en MEASUREMENT_BATCH cada ventana — separado
+// del loop() de arriba (ese consume eventos del bus, este publica mediciones
+// que entraron por /measurements). No hace nada si no hay nada encolado.
+setInterval(() => {
+  flushMeasurementBatch().then((result) => {
+    if (result) console.log(`[measurementBatch] ${result.batchId} · ${result.readings} lecturas · seq=${result.seq}`);
+  }).catch((err) => console.error('[measurementBatch] error:', errorMessage(err)));
+}, MEASUREMENT_BATCH_WINDOW_MS);

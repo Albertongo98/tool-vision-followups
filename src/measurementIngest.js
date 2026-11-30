@@ -1,11 +1,12 @@
 // src/measurementIngest.js
 // Puente AutoVISION (TCP) → plataforma real. Hermano de frameIngest.js:
-// recibe el JSON de medición que ya arma ftp_bridge.js (conectándose él
-// mismo a la cámara, nunca este servicio — la cámara solo es alcanzable
-// desde la red de planta) y lo publica como MEASUREMENT_CAPTURED real al
-// bus, correlacionado por frame_id/cycle_id con el FRAME_CAPTURED de la
-// misma foto, en vez de fusionar imagen y medición en un solo evento.
-import { publishRootEvent } from './platformClient.js';
+// recibe la lectura cruda que ya arma ftp_bridge.js conectándose él mismo
+// a la cámara (nunca este servicio — la cámara solo es alcanzable desde la
+// red de planta) y la encola. El envío real a la plataforma pasa agrupado
+// en lotes (MEASUREMENT_BATCH, contrato acordado con
+// collect_quality_measurements) vía measurementBatchService.flushMeasurementBatch(),
+// no aquí — así un pico de fotos no dispara un evento por cada una.
+import { enqueueMeasurement } from './services/measurementBatchService.js';
 
 async function readJsonBody (req) {
   const chunks = [];
@@ -19,31 +20,24 @@ export async function handleMeasurementUpload (req, res) {
     return res.end('not found');
   }
 
-  let data;
+  let reading;
   try {
-    data = await readJsonBody(req);
+    reading = await readJsonBody(req);
   } catch {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ error: 'cuerpo inválido — manda JSON' }));
   }
 
-  if (!data.frame_id || !Array.isArray(data.measurements) || data.measurements.length === 0) {
+  if (!reading.source || !reading.fields || typeof reading.fields.value === 'undefined') {
     res.writeHead(400, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ error: 'faltan frame_id o measurements[] en el cuerpo' }));
+    return res.end(JSON.stringify({ error: 'falta source/fields en la lectura — ¿viene de AutoVisionTcpMeasurementConnector#readMeasurement()?' }));
   }
 
-  const event = {
-    event: { type: 'MEASUREMENT_CAPTURED', category: 'quality', severity: 'low' },
-    asset: { asset_id: data.station_id || 'FTP-TEST', asset_type: 'inspection_station' },
-    data
-  };
-
-  const published = await publishRootEvent(event, 'ftp_bridge', '1.0.0');
+  const readingId = await enqueueMeasurement(reading);
 
   res.writeHead(202, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({
-    message: 'MEASUREMENT_CAPTURED publicado al bus real.',
-    correlationId: published.correlation_id,
-    publishedToCore: { status: published.status, seq: published.seq }
+    message: 'Medición encolada — se publica agrupada en el próximo MEASUREMENT_BATCH.',
+    readingId
   }, null, 2));
 }

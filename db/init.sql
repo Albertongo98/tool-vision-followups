@@ -118,3 +118,18 @@ CREATE TABLE IF NOT EXISTS poll_cursors (
     since_seq BIGINT NOT NULL DEFAULT 0,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Cola durable de mediciones pendientes de agrupar en un MEASUREMENT_BATCH
+-- (contrato acordado con collect_quality_measurements). Vive en Postgres, no
+-- en memoria, porque inspect_product_quality no tiene volumen persistente —
+-- un redeploy a medio lote no debe perder lecturas ya recibidas.
+CREATE TABLE IF NOT EXISTS pending_measurements (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    reading_id TEXT NOT NULL UNIQUE,
+    measurement JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    flushed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_pending_measurements_unflushed
+    ON pending_measurements (created_at) WHERE flushed_at IS NULL;

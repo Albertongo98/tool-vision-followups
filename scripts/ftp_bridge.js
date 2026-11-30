@@ -80,8 +80,9 @@ function buildMeasurementConnector () {
   });
 }
 
-// Esquema MEASUREMENT_CAPTURED acordado con César (ver conversación) —
-// pendiente su confirmación final de nombres de campo antes de ir a vivo.
+// Manda la lectura cruda tal cual la devuelve el conector — el remapeo al
+// contrato crudo v2 de collect_quality_measurements y el agrupado en lotes
+// pasan del lado del servidor (measurementBatchService.js), no aquí.
 async function sendMeasurement (frameId) {
   const connector = buildMeasurementConnector();
   await connector.connect();
@@ -92,40 +93,13 @@ async function sendMeasurement (frameId) {
     await connector.disconnect().catch(() => {});
   }
 
-  const payload = {
-    schema_version: '1.0.0',
-    capture_id: `CAPTURE-${frameId}`,
-    line_id: LINE_ID,
-    station_id: STATION_ID,
-    operation_id: OPERATION_ID,
-    product_code: PRODUCT_CODE,
-    frame_id: frameId,
-    batch_id: 'BATCH-FTP-TEST',
-    measurements: [{
-      measurement_id: `MEASUREMENT-${frameId}`,
-      characteristic_id: process.env.AUTOVISION_CHARACTERISTIC_ID,
-      instrument_id: process.env.AUTOVISION_INSTRUMENT_ID,
-      value: reading.fields.value,
-      unit: process.env.AUTOVISION_MEASUREMENT_UNIT || 'mm',
-      measured_at: reading.received_at,
-      status: reading.fields.vision.status
-    }],
-    source: {
-      source_type: 'vision_camera',
-      source_protocol: reading.source.type,
-      site_id: reading.source.site_id,
-      controller_id: reading.source.controller_id,
-      cycle_id: reading.fields.cycle_id
-    }
-  };
-
   const res = await fetch(MEASUREMENTS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
+    body: JSON.stringify(reading)
   });
   const body = await res.json().catch(async () => ({ raw: await res.text() }));
-  console.log(`[ftp_bridge] medición ${frameId} -> HTTP ${res.status}`, JSON.stringify(body, null, 2));
+  console.log(`[ftp_bridge] medición (frame ${frameId}) -> HTTP ${res.status}`, JSON.stringify(body, null, 2));
 }
 
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff']);

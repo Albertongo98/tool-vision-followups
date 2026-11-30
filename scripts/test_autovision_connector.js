@@ -5,9 +5,11 @@
 // AutoVisionTcpMeasurementConnector lo lee correctamente de punta a punta.
 //
 // Uso: node scripts/test_autovision_connector.js
+import 'dotenv/config';
 import assert from 'assert';
 import net from 'net';
 import { AutoVisionTcpMeasurementConnector } from '../src/services/measurement/autoVisionTcpMeasurementConnector.js';
+import { toRawMeasurementV2 } from '../src/services/measurementBatchService.js';
 
 function startFakeAutoVision (responseLine) {
   return new Promise((resolve) => {
@@ -40,6 +42,18 @@ async function main () {
     await connector.disconnect();
     server.close();
     console.log('✓ medición exitosa: value=79.378, status=ok');
+
+    // Mapeo al contrato crudo v2 de collect_quality_measurements (CONTRACTS.md §1.1)
+    const measurement = toRawMeasurementV2(reading);
+    assert.strictEqual(measurement.schema_version, '2.0.0');
+    assert.strictEqual(measurement.source_type, 'vision_camera');
+    assert.strictEqual(measurement.source_protocol, 'autovision_tcp');
+    assert.strictEqual(measurement.value, 79.378);
+    assert.strictEqual(measurement.controller_id, 'MICROHAWK-01');
+    assert.strictEqual(measurement.vision.status, 'ok');
+    assert.strictEqual(measurement.acquisition.output_contract, 'measurement_line');
+    assert.strictEqual(measurement.acquisition.raw_response, '79.378');
+    console.log('✓ mapeo a contrato crudo v2: schema_version=2.0.0, acquisition.output_contract=measurement_line');
   }
 
   // 2) <error> del lado de la cámara (pieza mal leída, etc.)
