@@ -10,6 +10,7 @@
     "test:followups": "node scripts/test_automate_followups.js",
     "test:session": "node scripts/test_session.js",
     "test:erp": "node scripts/test_erp_adapter.js",
+    "test:autovision": "node scripts/test_autovision_connector.js",
     "view": "node scripts/view.js",
     "demo": "node scripts/demo_real_photo.js"
   },

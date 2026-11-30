@@ -13,6 +13,7 @@ import * as inspectProductQuality from './tools/inspect_product_quality.js';
 import * as automateFollowups from './tools/automate_followups.js';
 import { handleDashboardRequest } from './dashboard.js';
 import { handleFrameUpload } from './frameIngest.js';
+import { handleMeasurementUpload } from './measurementIngest.js';
 import { handleLogin, handleCallback, handleLogout, handleMe, ssoConfigured, getSession } from './auth/oidc.js';
 
 const POLL_INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS || 5000);
@@ -184,6 +185,15 @@ http.createServer((req, res) => {
     // para personas, igual que el poll al core nunca se protege con sesión.
     return handleFrameUpload(req, res, url).catch((err) => {
       console.error('[frameIngest] error:', errorMessage(err));
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: errorMessage(err) }));
+    });
+  }
+
+  if (url.pathname === '/measurements') {
+    // Mismo trato que /frames: máquina a máquina, sin sesión.
+    return handleMeasurementUpload(req, res).catch((err) => {
+      console.error('[measurementIngest] error:', errorMessage(err));
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: errorMessage(err) }));
     });
