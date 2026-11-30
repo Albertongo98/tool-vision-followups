@@ -1,7 +1,9 @@
 @echo off
 REM Plantilla de configuracion para ftp_bridge_autovision.js (fotos + mediciones).
-REM Copia este archivo, rellena tus valores reales abajo, y guardalo como tu
-REM propio .bat. Ver README_ftp_bridge.md para que significa cada variable.
+REM Copia este archivo (ya debe estar en esta misma carpeta, junto a
+REM ftp_bridge_autovision.js), rellena tus valores reales abajo, y guardalo
+REM como tu propio .bat. Ver README.md en esta misma carpeta para que
+REM significa cada variable.
 
 REM --- Revisa si Node.js esta instalado; si no, lo instala con winget ---
 where node >nul 2>nul
@@ -48,6 +50,6 @@ set AUTOVISION_RESULT_CODES={"0":"OK"}
 set AUTOVISION_OUTPUT_MODE=measurement_line
 set AUTOVISION_MEASUREMENT_UNIT=mm
 
-REM --- Rutas: ajusta a donde guardaste el script y tu carpeta de FTP ---
-cd /d "CAMBIAR-RUTA-DONDE-GUARDASTE-EL-SCRIPT"
+REM --- Lo unico que debes cambiar aqui abajo es la carpeta de FTP a vigilar ---
+cd /d "%~dp0"
 node ftp_bridge_autovision.js "CAMBIAR-RUTA-A-LA-CARPETA-DE-FTP"

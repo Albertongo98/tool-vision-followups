@@ -1,7 +1,7 @@
-// scripts/ftp_bridge.js
+// scripts/ftp_bridge_kit/ftp_bridge.js
 //
 // ANTES DE CORRER ESTO: configura las variables de entorno de abajo para tu
-// máquina/estación (ver README_ftp_bridge.md en esta misma carpeta, o copia
+// máquina/estación (ver README.md en esta misma carpeta, o copia
 // run_ftp_bridge.example.bat con tus valores reales). Nada de esto funciona
 // "tal cual" fuera de la máquina donde se escribió originalmente.
 //

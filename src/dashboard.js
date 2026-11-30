@@ -314,7 +314,14 @@ ${openMode ? '<div class="open-mode">Modo abierto — sin autenticación</div>' 
 ${cards}
 ${hasVision ? `
 <h2>Fotos recientes</h2>
-<p class="section-help">Cada foto que llega de la cámara. Si una está bien y quieres que sea la nueva referencia, dale "Usar como template". &middot; <a class="navlink" href="/download/ftp-bridge">Descargar script (solo fotos)</a> &middot; <a class="navlink" href="/download/ftp-bridge-autovision">Descargar script (fotos + mediciones)</a> &middot; <a class="navlink" href="/download/ftp-bridge-readme">Descargar instrucciones (README)</a></p>
+<p class="section-help">Cada foto que llega de la cámara. Si una está bien y quieres que sea la nueva referencia, dale "Usar como template".</p>
+<p class="section-help">
+  Puente FTP para una máquina nueva (descarga los que necesites — <a class="navlink" href="/download/ftp-bridge-readme">instrucciones aquí</a>):
+  &middot; <a class="navlink" href="/download/ftp-bridge">Script (solo fotos)</a>
+  &middot; <a class="navlink" href="/download/ftp-bridge-bat">su .bat</a>
+  &middot; <a class="navlink" href="/download/ftp-bridge-autovision">Script (fotos + mediciones)</a>
+  &middot; <a class="navlink" href="/download/ftp-bridge-autovision-bat">su .bat</a>
+</p>
 ${framesSection}
 <h2>Templates activos (la "pieza buena" con la que se compara)</h2>
 ${templatesSection}` : ''}
@@ -380,15 +387,19 @@ export async function handleDashboardRequest (req, res, { tools, state, openMode
     return res.end(html);
   }
 
+  // Todo lo que necesita quien instala el puente en una máquina nueva vive
+  // en scripts/ftp_bridge_kit/ — una sola carpeta autocontenida.
   const DOWNLOADS = {
     '/download/ftp-bridge': { file: 'ftp_bridge.js', contentType: 'application/javascript; charset=utf-8' },
     '/download/ftp-bridge-autovision': { file: 'ftp_bridge_autovision.js', contentType: 'application/javascript; charset=utf-8' },
-    '/download/ftp-bridge-readme': { file: 'README_ftp_bridge.md', contentType: 'text/markdown; charset=utf-8' }
+    '/download/ftp-bridge-bat': { file: 'run_ftp_bridge.example.bat', contentType: 'application/bat; charset=utf-8' },
+    '/download/ftp-bridge-autovision-bat': { file: 'run_ftp_bridge_autovision.example.bat', contentType: 'application/bat; charset=utf-8' },
+    '/download/ftp-bridge-readme': { file: 'README.md', contentType: 'text/markdown; charset=utf-8' }
   };
   if (req.method === 'GET' && DOWNLOADS[url.pathname]) {
     const fs = await import('fs');
     const { file, contentType } = DOWNLOADS[url.pathname];
-    const filePath = path.join(process.cwd(), 'scripts', file);
+    const filePath = path.join(process.cwd(), 'scripts', 'ftp_bridge_kit', file);
     res.writeHead(200, { 'Content-Type': contentType, 'Content-Disposition': `attachment; filename="${file}"` });
     return fs.createReadStream(filePath)
       .on('error', () => { if (!res.headersSent) res.writeHead(404); res.end('no encontrado'); })

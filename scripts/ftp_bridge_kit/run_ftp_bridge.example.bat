@@ -1,7 +1,8 @@
 @echo off
-REM Plantilla de configuración — copia este archivo, rellena tus valores
-REM reales abajo, y guárdalo como tu propio .bat (ej. run_ftp_bridge.bat).
-REM Ver README_ftp_bridge.md para que significa cada variable.
+REM Plantilla de configuración — copia este archivo (ya debe estar en esta
+REM misma carpeta, junto a ftp_bridge.js), rellena tus valores reales abajo,
+REM y guárdalo como tu propio .bat (ej. run_ftp_bridge.bat). Ver README.md
+REM en esta misma carpeta para qué significa cada variable.
 
 REM --- Revisa si Node.js esta instalado; si no, lo instala con winget ---
 where node >nul 2>nul
@@ -49,6 +50,6 @@ REM set AUTOVISION_RESULT_CODES={"0":"OK"}
 REM set AUTOVISION_OUTPUT_MODE=measurement_line
 REM set AUTOVISION_MEASUREMENT_UNIT=mm
 
-REM --- Rutas: ajusta a donde tengas el repo y la carpeta de FTP ---
-cd /d "CAMBIAR-RUTA-AL-REPO\tool-vision-followups"
-node scripts\ftp_bridge.js "CAMBIAR-RUTA-A-LA-CARPETA-DE-FTP"
+REM --- Lo unico que debes cambiar aqui abajo es la carpeta de FTP a vigilar ---
+cd /d "%~dp0"
+node ftp_bridge.js "CAMBIAR-RUTA-A-LA-CARPETA-DE-FTP"

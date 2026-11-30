@@ -1,12 +1,12 @@
-// scripts/ftp_bridge_autovision.js
+// scripts/ftp_bridge_kit/ftp_bridge_autovision.js
 //
 // Version autocontenida de ftp_bridge.js: manda fotos Y mediciones de
 // AutoVISION, sin depender del resto del repo — solo Node.js. Pensada para
 // copiarse sola a una máquina nueva junto a su .bat de configuración.
 //
-// ANTES DE CORRER ESTO: configura las variables de abajo (ver
-// README_ftp_bridge.md en esta misma carpeta, o copia
-// run_ftp_bridge_autovision.example.bat con tus valores reales).
+// ANTES DE CORRER ESTO: configura las variables de abajo (ver README.md en
+// esta misma carpeta, o copia run_ftp_bridge_autovision.example.bat con
+// tus valores reales).
 //
 // Qué hace, en dos partes:
 // 1) Igual que ftp_bridge.js: vigila una carpeta y manda cada foto nueva a
