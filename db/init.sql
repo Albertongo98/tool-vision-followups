@@ -72,6 +72,8 @@ CREATE TABLE IF NOT EXISTS followup_tasks (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     followup_code TEXT NOT NULL UNIQUE,
     source_event_id TEXT NOT NULL,
+    source_event_type TEXT,
+    raw_event JSONB,
     origin_type TEXT NOT NULL,
     origin_id TEXT NOT NULL,
     title TEXT NOT NULL,
@@ -86,6 +88,11 @@ CREATE TABLE IF NOT EXISTS followup_tasks (
     closed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- CREATE TABLE IF NOT EXISTS nunca altera una tabla que ya existe — en una
+-- base vieja (local o de producción) estas 2 columnas no van a existir solas.
+ALTER TABLE followup_tasks ADD COLUMN IF NOT EXISTS source_event_type TEXT;
+ALTER TABLE followup_tasks ADD COLUMN IF NOT EXISTS raw_event JSONB;
 
 CREATE INDEX IF NOT EXISTS idx_followup_tasks_source_event_id ON followup_tasks (source_event_id);
 CREATE INDEX IF NOT EXISTS idx_followup_tasks_status ON followup_tasks (status);

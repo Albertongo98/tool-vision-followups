@@ -10,7 +10,7 @@ import pool from './db/index.js';
 import { resolvePath, STORAGE_ROOT } from './services/storageRefService.js';
 import { createTemplate, activateTemplate } from './services/visionTemplateService.js';
 import { DEFAULT_THRESHOLDS } from './tools/inspect_product_quality.js';
-import { closeFollowup } from './services/followupService.js';
+import { closeFollowup, reopenFollowup, updateFollowup } from './services/followupService.js';
 
 const THRESHOLD_FIELDS = [
   { key: 'similarityMin', label: 'Similitud mínima', step: '0.01', help: 'Qué tan parecida debe ser la foto al template para aceptarla (0 = nada parecida, 1 = idéntica).' },
@@ -101,6 +101,14 @@ function frameCardHtml (f) {
 }
 
 const PRIORITY_CLASS = { critical: 'danger', high: 'danger', medium: 'warn', low: 'ok' };
+const PRIORITY_OPTIONS = ['critical', 'high', 'medium', 'low'];
+
+// yyyy-MM-ddThh:mm, lo que <input type="datetime-local"> necesita — f.due_date
+// llega como Date (pg) o null.
+function toDatetimeLocal (d) {
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 16);
+}
 
 function followupCardHtml (f) {
   const isOpen = f.status !== 'closed';
@@ -108,7 +116,31 @@ function followupCardHtml (f) {
   const closeForm = isOpen ? `
       <form method="POST" action="/followups/${f.id}/close">
         <button type="submit" class="small">Cerrar</button>
-      </form>` : '';
+      </form>` : `
+      <form method="POST" action="/followups/${f.id}/reopen">
+        <button type="submit" class="small">Reabrir</button>
+      </form>`;
+  const priorityOptions = PRIORITY_OPTIONS.map((p) =>
+    `<option value="${p}" ${p === f.priority ? 'selected' : ''}>${p}</option>`).join('');
+  const editForm = `
+      <form method="POST" action="/followups/${f.id}/update" class="edit-followup">
+        <label>Título <input type="text" name="title" value="${escapeHtml(f.title)}"></label>
+        <label>Dueño <input type="text" name="owner" value="${escapeHtml(f.owner || '')}"></label>
+        <label>Vence <input type="datetime-local" name="dueDate" value="${toDatetimeLocal(f.due_date)}"></label>
+        <label>Prioridad <select name="priority">${priorityOptions}</select></label>
+        <button type="submit" class="small">Guardar cambios</button>
+      </form>`;
+  const rawEventJson = f.raw_event ? JSON.stringify(f.raw_event, null, 2) : null;
+  const detailHtml = `
+      <details class="event-detail">
+        <summary>Detalle del evento${f.source_event_type ? ` · ${escapeHtml(f.source_event_type)}` : ''}</summary>
+        <dl>
+          <dt>Origen</dt><dd>${escapeHtml(f.origin_type)} &middot; ${escapeHtml(f.origin_id)}</dd>
+          <dt>source_event_id</dt><dd>${escapeHtml(f.source_event_id)}</dd>
+        </dl>
+        ${rawEventJson ? `<pre class="raw-event">${escapeHtml(rawEventJson)}</pre>` : '<p class="faint">Este seguimiento se creó antes de que empezáramos a guardar el evento crudo.</p>'}
+        ${editForm}
+      </details>`;
   return `
     <div class="tpl followup">
       <p>
@@ -123,6 +155,7 @@ function followupCardHtml (f) {
         ${f.escalation_owner ? ` &middot; Escala a: ${escapeHtml(f.escalation_owner)}` : ''}
       </p>
       ${closeForm}
+      ${detailHtml}
     </div>`;
 }
 
@@ -159,7 +192,8 @@ async function renderPage (tools, state, openMode, searchParams) {
   if (hasFollowups) {
     const followupWhere = statusFilter === 'open' ? `WHERE status != 'closed'` : statusFilter === 'closed' ? `WHERE status = 'closed'` : '';
     followups = (await pool.query(
-      `SELECT id, followup_code, title, owner, due_date, status, priority, escalation_owner
+      `SELECT id, followup_code, title, owner, due_date, status, priority, escalation_owner,
+              source_event_type, source_event_id, origin_type, origin_id, raw_event
        FROM followup_tasks ${followupWhere} ORDER BY (status = 'open') DESC, due_date ASC LIMIT 20`
     )).rows;
     const { rows: countRows } = await pool.query(`SELECT status, COUNT(*)::int AS n FROM followup_tasks GROUP BY status`);
@@ -255,6 +289,19 @@ async function renderPage (tools, state, openMode, searchParams) {
   }
   .tab.active{color:var(--color-brass); border-color:var(--color-brass)}
   button.danger{background:transparent; color:var(--color-danger); border-color:var(--color-danger)}
+  .event-detail{margin-top:.6rem; font-size:.75rem}
+  .event-detail summary{cursor:pointer; color:var(--color-muted); text-transform:uppercase; letter-spacing:.03em; font-size:.7rem}
+  .event-detail dl{margin:.6rem 0}
+  .raw-event{
+    background:var(--color-bg); border:1px solid var(--color-border); border-radius:.375rem;
+    padding:.7rem; max-height:260px; overflow:auto; font-size:.72rem; white-space:pre-wrap; word-break:break-word;
+  }
+  .edit-followup{display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:.6rem; margin-top:.6rem}
+  .edit-followup label{display:block; font-size:.68rem; color:var(--color-muted); text-transform:uppercase; letter-spacing:.03em}
+  .edit-followup input, .edit-followup select{
+    display:block; width:100%; margin-top:.25rem; padding:.35rem; font-size:.8rem;
+    background:var(--color-bg); border:1px solid var(--color-border); border-radius:.375rem; color:var(--color-text);
+  }
 </style></head><body>
 ${openMode ? '<div class="open-mode">Modo abierto — sin autenticación</div>' : ''}
 <header>
@@ -397,6 +444,27 @@ export async function handleDashboardRequest (req, res, { tools, state, openMode
   const closeMatch = req.method === 'POST' && url.pathname.match(/^\/followups\/([^/]+)\/close$/);
   if (closeMatch) {
     await closeFollowup(closeMatch[1]);
+    res.writeHead(303, { Location: '/' });
+    return res.end();
+  }
+
+  const reopenMatch = req.method === 'POST' && url.pathname.match(/^\/followups\/([^/]+)\/reopen$/);
+  if (reopenMatch) {
+    await reopenFollowup(reopenMatch[1]);
+    res.writeHead(303, { Location: '/' });
+    return res.end();
+  }
+
+  const updateMatch = req.method === 'POST' && url.pathname.match(/^\/followups\/([^/]+)\/update$/);
+  if (updateMatch) {
+    const body = await readFormBody(req);
+    const dueDateRaw = body.get('dueDate');
+    await updateFollowup(updateMatch[1], {
+      title: body.get('title'),
+      owner: body.get('owner'),
+      priority: body.get('priority'),
+      dueDate: dueDateRaw ? new Date(dueDateRaw).toISOString() : undefined
+    });
     res.writeHead(303, { Location: '/' });
     return res.end();
   }

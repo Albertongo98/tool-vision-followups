@@ -101,12 +101,12 @@ export async function createFollowupsForEvent (event) {
     const dueDate = new Date(Date.now() + (task.slaDays * DAY_MS)).toISOString();
     const { rows } = await pool.query(
       `INSERT INTO followup_tasks (
-         followup_code, source_event_id, origin_type, origin_id,
+         followup_code, source_event_id, source_event_type, raw_event, origin_type, origin_id,
          title, owner, due_date, status, priority, escalation_owner, evidence_required
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,'open',$8,$9,$10)
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'open',$10,$11,$12)
        RETURNING *`,
-      [followupCode, event.event_id, originType, originId, task.title, task.owner, dueDate,
-        task.priority, task.escalationOwner || null, Boolean(task.evidenceRequired)]
+      [followupCode, event.event_id, eventType, JSON.stringify(event), originType, originId,
+        task.title, task.owner, dueDate, task.priority, task.escalationOwner || null, Boolean(task.evidenceRequired)]
     );
     created.push(rows[0]);
   }
@@ -144,9 +144,12 @@ export async function listFollowups ({ status, owner, originId } = {}) {
 export async function updateFollowup (id, patch) {
   const fields = [];
   const values = [];
-  const map = { status: 'status', owner: 'owner', evidenceRefs: 'evidence_refs', description: 'description' };
+  const map = {
+    status: 'status', owner: 'owner', evidenceRefs: 'evidence_refs', description: 'description',
+    title: 'title', dueDate: 'due_date', priority: 'priority'
+  };
   for (const [key, column] of Object.entries(map)) {
-    if (patch[key] !== undefined) {
+    if (patch[key] !== undefined && patch[key] !== '') {
       values.push(patch[key]);
       fields.push(`${column} = $${values.length}`);
     }
@@ -163,6 +166,16 @@ export async function updateFollowup (id, patch) {
 export async function closeFollowup (id) {
   const { rows } = await pool.query(
     `UPDATE followup_tasks SET status = 'closed', closed_at = NOW() WHERE id = $1 RETURNING *`,
+    [id]
+  );
+  return rows[0] || null;
+}
+
+// Simetría de closeFollowup — para cuando un seguimiento se cerró o se creó
+// mal y hay que regresarlo a abierto en vez de editarlo a ciegas.
+export async function reopenFollowup (id) {
+  const { rows } = await pool.query(
+    `UPDATE followup_tasks SET status = 'open', closed_at = NULL WHERE id = $1 RETURNING *`,
     [id]
   );
   return rows[0] || null;
