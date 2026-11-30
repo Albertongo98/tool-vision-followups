@@ -7,6 +7,15 @@ import { mapErpSalesOrderUnfulfillable } from './erpAdapters.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// generate_8d_report manda siempre id's reales de persona en data.team (nunca
+// ownerEmail) — sin esto, las 4 tareas se iban a los correos genéricos de
+// siempre y nunca llegaban al responsable real del reporte (confirmado con
+// César: su evento siempre trae esta forma, no es un caso raro).
+function findTeamOwner (team, roleKeyword) {
+  const member = (team || []).find((m) => m.role?.toLowerCase().includes(roleKeyword));
+  return member?.member_id || null;
+}
+
 const TEMPLATES = {
   // El adaptador aísla el formato crudo del ERP — la plantilla solo conoce
   // orderId/contact/reason, nunca los nombres de campo reales de Microsip.
@@ -21,12 +30,16 @@ const TEMPLATES = {
       }
     ];
   },
-  '8D_REPORT_ISSUED': (data) => [
-    { title: 'Validar causa raíz', owner: data.ownerEmail || 'quality.engineer@company.com', slaDays: 2, priority: 'high' },
-    { title: 'Adjuntar evidencia de contención', owner: 'quality.engineer@company.com', slaDays: 1, priority: 'high', evidenceRequired: true },
-    { title: 'Verificar acción correctiva', owner: 'process.owner@company.com', slaDays: 5, priority: 'medium' },
-    { title: 'Confirmar eficacia', owner: 'quality.manager@company.com', slaDays: 15, priority: 'medium' }
-  ],
+  '8D_REPORT_ISSUED': (data) => {
+    const qualityOwner = findTeamOwner(data.team, 'calidad') || data.ownerEmail || 'quality.engineer@company.com';
+    const processOwner = findTeamOwner(data.team, 'proceso') || 'process.owner@company.com';
+    return [
+      { title: 'Validar causa raíz', owner: qualityOwner, slaDays: 2, priority: 'high' },
+      { title: 'Adjuntar evidencia de contención', owner: qualityOwner, slaDays: 1, priority: 'high', evidenceRequired: true },
+      { title: 'Verificar acción correctiva', owner: processOwner, slaDays: 5, priority: 'medium' },
+      { title: 'Confirmar eficacia', owner: qualityOwner, slaDays: 15, priority: 'medium' }
+    ];
+  },
   PROJECT_AT_RISK: (data) => [
     { title: 'Revisar desviación', owner: 'project.owner@company.com', slaDays: 1, priority: 'high' },
     { title: 'Definir plan de recuperación', owner: 'project.owner@company.com', slaDays: 2, priority: 'high' },
