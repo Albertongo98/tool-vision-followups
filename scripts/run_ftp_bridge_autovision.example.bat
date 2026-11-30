@@ -1,0 +1,32 @@
+@echo off
+REM Plantilla de configuracion para ftp_bridge_autovision.js (fotos + mediciones).
+REM Copia este archivo, rellena tus valores reales abajo, y guardalo como tu
+REM propio .bat. Ver README_ftp_bridge.md para que significa cada variable.
+
+REM --- Obligatorias para mandar fotos ---
+set PRODUCT_CODE=CAMBIAR-PRODUCT-CODE
+set OPERATION_ID=CAMBIAR-OPERATION-ID
+set STATION_ID=CAMBIAR-STATION-ID
+set LINE_ID=CAMBIAR-LINE-ID
+
+REM --- Obligatorias para TAMBIEN mandar mediciones de AutoVISION ---
+set AUTOVISION_ENABLED=true
+set AUTOVISION_HOST=CAMBIAR-IP-DEL-CONTROLADOR
+set AUTOVISION_PORT=49211
+set AUTOVISION_SITE_ID=CAMBIAR-SITE-ID
+set AUTOVISION_CONTROLLER_ID=CAMBIAR-CONTROLLER-ID
+set AUTOVISION_CHARACTERISTIC_ID=CAMBIAR-CHARACTERISTIC-ID
+set AUTOVISION_INSTRUMENT_ID=CAMBIAR-INSTRUMENT-ID
+set AUTOVISION_LOT_ID=CAMBIAR-LOT-ID
+set AUTOVISION_JOB_ID=CAMBIAR-JOB-ID
+set AUTOVISION_JOB_VERSION=1
+set AUTOVISION_CALIBRATION_ID=CAMBIAR-CALIBRATION-ID
+set AUTOVISION_CALIBRATION_VERSION=1
+set AUTOVISION_SUCCESS_CODE=0
+set AUTOVISION_RESULT_CODES={"0":"OK"}
+set AUTOVISION_OUTPUT_MODE=measurement_line
+set AUTOVISION_MEASUREMENT_UNIT=mm
+
+REM --- Rutas: ajusta a donde guardaste el script y tu carpeta de FTP ---
+cd /d "CAMBIAR-RUTA-DONDE-GUARDASTE-EL-SCRIPT"
+node ftp_bridge_autovision.js "CAMBIAR-RUTA-A-LA-CARPETA-DE-FTP"

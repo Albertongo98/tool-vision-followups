@@ -314,7 +314,7 @@ ${openMode ? '<div class="open-mode">Modo abierto — sin autenticación</div>' 
 ${cards}
 ${hasVision ? `
 <h2>Fotos recientes</h2>
-<p class="section-help">Cada foto que llega de la cámara. Si una está bien y quieres que sea la nueva referencia, dale "Usar como template". &middot; <a class="navlink" href="/download/ftp-bridge">Descargar script de escucha FTP</a> &middot; <a class="navlink" href="/download/ftp-bridge-readme">Descargar instrucciones (README)</a></p>
+<p class="section-help">Cada foto que llega de la cámara. Si una está bien y quieres que sea la nueva referencia, dale "Usar como template". &middot; <a class="navlink" href="/download/ftp-bridge">Descargar script (solo fotos)</a> &middot; <a class="navlink" href="/download/ftp-bridge-autovision">Descargar script (fotos + mediciones)</a> &middot; <a class="navlink" href="/download/ftp-bridge-readme">Descargar instrucciones (README)</a></p>
 ${framesSection}
 <h2>Templates activos (la "pieza buena" con la que se compara)</h2>
 ${templatesSection}` : ''}
@@ -380,25 +380,16 @@ export async function handleDashboardRequest (req, res, { tools, state, openMode
     return res.end(html);
   }
 
-  if (req.method === 'GET' && url.pathname === '/download/ftp-bridge') {
+  const DOWNLOADS = {
+    '/download/ftp-bridge': { file: 'ftp_bridge.js', contentType: 'application/javascript; charset=utf-8' },
+    '/download/ftp-bridge-autovision': { file: 'ftp_bridge_autovision.js', contentType: 'application/javascript; charset=utf-8' },
+    '/download/ftp-bridge-readme': { file: 'README_ftp_bridge.md', contentType: 'text/markdown; charset=utf-8' }
+  };
+  if (req.method === 'GET' && DOWNLOADS[url.pathname]) {
     const fs = await import('fs');
-    const filePath = path.join(process.cwd(), 'scripts', 'ftp_bridge.js');
-    res.writeHead(200, {
-      'Content-Type': 'application/javascript; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="ftp_bridge.js"'
-    });
-    return fs.createReadStream(filePath)
-      .on('error', () => { if (!res.headersSent) res.writeHead(404); res.end('no encontrado'); })
-      .pipe(res);
-  }
-
-  if (req.method === 'GET' && url.pathname === '/download/ftp-bridge-readme') {
-    const fs = await import('fs');
-    const filePath = path.join(process.cwd(), 'scripts', 'README_ftp_bridge.md');
-    res.writeHead(200, {
-      'Content-Type': 'text/markdown; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="README_ftp_bridge.md"'
-    });
+    const { file, contentType } = DOWNLOADS[url.pathname];
+    const filePath = path.join(process.cwd(), 'scripts', file);
+    res.writeHead(200, { 'Content-Type': contentType, 'Content-Disposition': `attachment; filename="${file}"` });
     return fs.createReadStream(filePath)
       .on('error', () => { if (!res.headersSent) res.writeHead(404); res.end('no encontrado'); })
       .pipe(res);

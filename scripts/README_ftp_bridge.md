@@ -1,44 +1,42 @@
-# Puente FTP → IsoTools (`ftp_bridge.js`)
+# Puente FTP → IsoTools
 
-Antes de correr este script en una máquina nueva, hay que configurarlo —
-no funciona "tal cual" fuera de la máquina donde se escribió.
+Antes de correr cualquiera de estos scripts en una máquina nueva, hay que
+configurarlo — no funcionan "tal cual" fuera de la máquina donde se
+escribieron. Hay **dos scripts**, elige el que necesites:
 
-## Qué hace
+| Script | Qué manda | Dependencias |
+|---|---|---|
+| [`ftp_bridge.js`](ftp_bridge.js) | Solo fotos | Ninguna — solo Node.js, se descarga y corre solo |
+| [`ftp_bridge_autovision.js`](ftp_bridge_autovision.js) | Fotos + mediciones de AutoVISION por TCP | Ninguna — también se descarga y corre solo |
 
-- Vigila una carpeta local donde cae cada foto (FTP/FileZilla, o guardado
-  local de AutoVISION).
-- Manda cada foto nueva a `inspect_product_quality` en Railway, que la
-  registra en la plataforma real como evento `FRAME_CAPTURED`.
-- **Opcional:** si se configura, también se conecta por TCP directo al
+Los dos son autocontenidos: cualquiera se puede descargar como archivo
+suelto (hay botones de descarga en el dashboard de `inspect_product_quality`)
+y correr en una máquina nueva sin clonar el repo completo ni hacer
+`npm install`.
+
+## Qué hacen
+
+- Ambos vigilan una carpeta local donde cae cada foto (FTP/FileZilla, o
+  guardado local de AutoVISION) y mandan cada foto nueva a
+  `inspect_product_quality` en Railway (evento `FRAME_CAPTURED` real).
+- `ftp_bridge_autovision.js` además se conecta por TCP directo al
   controlador de la cámara AutoVISION, pide la medición de esa misma pieza,
   y la manda para que la plataforma la agrupe en lotes (`MEASUREMENT_BATCH`)
   para la tool de mediciones de calidad.
 
-## Primero: ¿qué necesitas, solo fotos o también mediciones?
-
-**Solo fotos:** te basta el archivo `ftp_bridge.js` solo (hay un botón de
-descarga en el dashboard de `inspect_product_quality`). No usa ninguna
-librería externa para esto — solo Node.js.
-
-**Fotos + mediciones de AutoVISION:** necesitas el **repositorio completo**,
-no el archivo suelto. El script importa código compartido de
-`src/services/measurement/` que no viaja solo con el archivo descargado.
-Pide acceso al repo `tool-vision-followups` o que te pasen la carpeta
-completa.
-
 ## Instalación
 
-1. Instala [Node.js](https://nodejs.org) (18 o más reciente).
-2. Si tienes el repo completo: abre una terminal ahí y corre `npm install`
-   una sola vez.
+Solo instala [Node.js](https://nodejs.org) (18 o más reciente). Ninguno de
+los dos scripts necesita `npm install` ni nada más.
 
-## Configuración obligatoria (para mandar fotos)
+## Configuración obligatoria (para mandar fotos, en ambos scripts)
 
-El script no trae `.env` propio — las variables se definen antes de
-correrlo. La forma más fácil en Windows: copia
-[`run_ftp_bridge.example.bat`](run_ftp_bridge.example.bat), ponle tus
-valores, guárdalo como tu propio `.bat`, y doble-clic para correrlo (o
-prográmalo en el Programador de Tareas).
+Ninguno de los dos trae `.env` propio — las variables se definen antes de
+correrlos. La forma más fácil en Windows: copia la plantilla que
+corresponda ([`run_ftp_bridge.example.bat`](run_ftp_bridge.example.bat) o
+[`run_ftp_bridge_autovision.example.bat`](run_ftp_bridge_autovision.example.bat)),
+ponle tus valores, guárdala como tu propio `.bat`, y doble-clic para
+correrla (o prográmala en el Programador de Tareas).
 
 | Variable | Qué es | Ejemplo |
 |---|---|---|
@@ -51,10 +49,11 @@ prográmalo en el Programador de Tareas).
 Al correrlo, el único argumento es la carpeta a vigilar:
 
 ```
-node scripts\ftp_bridge.js "C:\ruta\a\tu\carpeta\de\FTP"
+node ftp_bridge.js "C:\ruta\a\tu\carpeta\de\FTP"
+node ftp_bridge_autovision.js "C:\ruta\a\tu\carpeta\de\FTP"
 ```
 
-## Configuración opcional (solo si también vas a mandar mediciones)
+## Configuración obligatoria extra (solo en `ftp_bridge_autovision.js`)
 
 Pon `AUTOVISION_ENABLED=true` y llena **todas** estas — si falta una, el
 script truena al arrancar con un mensaje que dice exactamente cuál falta:
@@ -83,3 +82,11 @@ calibración activa, etc.).
 
 Cada foto o medición mandada imprime una línea en la consola con el
 resultado HTTP. Si algo falla, el mensaje de error dice qué.
+
+## Nota para quien mantiene el repo (no para quien solo lo usa)
+
+`ftp_bridge_autovision.js` es una copia autocontenida a propósito — repite
+la lógica del protocolo TCP que también vive en
+`src/services/measurement/` para poder descargarse sola, sin el repo
+completo. Si el contrato con `collect_quality_measurements` cambia o el
+protocolo de la cámara cambia, hay que actualizar **los dos lados**.
