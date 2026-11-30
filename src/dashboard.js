@@ -6,6 +6,7 @@
 // La protección de sesión (Logto) vive un nivel arriba, en poll.js — este
 // módulo asume que ya pasó esa barrera cuando lo llaman.
 import path from 'path';
+import { ZipArchive } from 'archiver';
 import pool from './db/index.js';
 import { resolvePath, STORAGE_ROOT } from './services/storageRefService.js';
 import { createTemplate, activateTemplate } from './services/visionTemplateService.js';
@@ -315,13 +316,7 @@ ${cards}
 ${hasVision ? `
 <h2>Fotos recientes</h2>
 <p class="section-help">Cada foto que llega de la cámara. Si una está bien y quieres que sea la nueva referencia, dale "Usar como template".</p>
-<p class="section-help">
-  Puente FTP para una máquina nueva (descarga los que necesites — <a class="navlink" href="/download/ftp-bridge-readme">instrucciones aquí</a>):
-  &middot; <a class="navlink" href="/download/ftp-bridge">Script (solo fotos)</a>
-  &middot; <a class="navlink" href="/download/ftp-bridge-bat">su .bat</a>
-  &middot; <a class="navlink" href="/download/ftp-bridge-autovision">Script (fotos + mediciones)</a>
-  &middot; <a class="navlink" href="/download/ftp-bridge-autovision-bat">su .bat</a>
-</p>
+<p class="section-help">Puente FTP para una máquina nueva: <a class="navlink" href="/download/ftp-bridge-kit">Descargar todo (.zip)</a> — incluye los 2 scripts, sus plantillas .bat y las instrucciones.</p>
 ${framesSection}
 <h2>Templates activos (la "pieza buena" con la que se compara)</h2>
 ${templatesSection}` : ''}
@@ -388,22 +383,18 @@ export async function handleDashboardRequest (req, res, { tools, state, openMode
   }
 
   // Todo lo que necesita quien instala el puente en una máquina nueva vive
-  // en scripts/ftp_bridge_kit/ — una sola carpeta autocontenida.
-  const DOWNLOADS = {
-    '/download/ftp-bridge': { file: 'ftp_bridge.js', contentType: 'application/javascript; charset=utf-8' },
-    '/download/ftp-bridge-autovision': { file: 'ftp_bridge_autovision.js', contentType: 'application/javascript; charset=utf-8' },
-    '/download/ftp-bridge-bat': { file: 'run_ftp_bridge.example.bat', contentType: 'application/bat; charset=utf-8' },
-    '/download/ftp-bridge-autovision-bat': { file: 'run_ftp_bridge_autovision.example.bat', contentType: 'application/bat; charset=utf-8' },
-    '/download/ftp-bridge-readme': { file: 'README.md', contentType: 'text/markdown; charset=utf-8' }
-  };
-  if (req.method === 'GET' && DOWNLOADS[url.pathname]) {
-    const fs = await import('fs');
-    const { file, contentType } = DOWNLOADS[url.pathname];
-    const filePath = path.join(process.cwd(), 'scripts', 'ftp_bridge_kit', file);
-    res.writeHead(200, { 'Content-Type': contentType, 'Content-Disposition': `attachment; filename="${file}"` });
-    return fs.createReadStream(filePath)
-      .on('error', () => { if (!res.headersSent) res.writeHead(404); res.end('no encontrado'); })
-      .pipe(res);
+  // en scripts/ftp_bridge_kit/ — se descarga entero como un solo .zip.
+  if (req.method === 'GET' && url.pathname === '/download/ftp-bridge-kit') {
+    const kitDir = path.join(process.cwd(), 'scripts', 'ftp_bridge_kit');
+    res.writeHead(200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': 'attachment; filename="ftp_bridge_kit.zip"'
+    });
+    const archive = new ZipArchive();
+    archive.on('error', (err) => { if (!res.headersSent) res.writeHead(500); res.end(err.message); });
+    archive.pipe(res);
+    archive.directory(kitDir, false);
+    return archive.finalize();
   }
 
   if (req.method === 'GET' && url.pathname === '/image') {
