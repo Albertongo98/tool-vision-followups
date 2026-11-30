@@ -85,7 +85,8 @@ etc.):
 | `AUTOVISION_PORT` | Puerto TCP del controlador (default `49211`) |
 | `AUTOVISION_SITE_ID` | Identificador de la planta/sitio |
 | `AUTOVISION_CONTROLLER_ID` | Identificador del controlador/cámara específico |
-| `AUTOVISION_CHARACTERISTIC_ID` | Qué característica mide (ej. `HEIGHT-01`) |
+| `AUTOVISION_PART_ID` | ID de la pieza para que `collect_quality_measurements` amarre con su plan de inspección (si no se pone, usa el mismo valor que `PRODUCT_CODE` — pero suelen ser distintos, confírmalo) |
+| `AUTOVISION_CHARACTERISTIC_ID` | Qué característica mide (ej. `HEIGHT-01`) — debe ser el ID real registrado en el plan, no el nombre bonito que se ve en pantalla |
 | `AUTOVISION_INSTRUMENT_ID` | Identificador del instrumento de medición |
 | `AUTOVISION_LOT_ID` | Identificador del lote (opcional, default genérico) |
 | `AUTOVISION_JOB_ID` / `AUTOVISION_JOB_VERSION` | ID y versión del "job" de visión configurado en la cámara |

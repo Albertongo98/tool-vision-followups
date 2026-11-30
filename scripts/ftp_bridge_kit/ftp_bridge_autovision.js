@@ -75,6 +75,11 @@ function autoVisionConfig () {
     controllerId: requiredEnv('AUTOVISION_CONTROLLER_ID'),
     characteristicId: requiredEnv('AUTOVISION_CHARACTERISTIC_ID'),
     instrumentId: requiredEnv('AUTOVISION_INSTRUMENT_ID'),
+    // Separado de PRODUCT_CODE a propósito: PRODUCT_CODE también decide qué
+    // template de visión se compara contra la foto (lado de /frames) — el
+    // part_id que collect_quality_measurements necesita para amarrar con su
+    // plan de inspección puede ser distinto.
+    partId: process.env.AUTOVISION_PART_ID || PRODUCT_CODE,
     lotId: process.env.AUTOVISION_LOT_ID || 'BATCH-FTP-TEST',
     jobId: requiredEnv('AUTOVISION_JOB_ID'),
     jobVersion: Number(process.env.AUTOVISION_JOB_VERSION || 1),
@@ -151,7 +156,7 @@ async function readAutoVisionMeasurement (config) {
     received_at: new Date().toISOString(),
     fields: {
       cycle_id: record.cycleId,
-      part_id: PRODUCT_CODE,
+      part_id: config.partId,
       lot_id: config.lotId,
       characteristic_id: config.characteristicId,
       instrument_id: config.instrumentId,
